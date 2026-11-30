@@ -5,7 +5,6 @@ import base64
 import contextlib
 import hashlib
 import http.server
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -22,9 +21,8 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICY_SPEC = importlib.util.spec_from_file_location("linkup_persistence_policy", Path(__file__).with_name("persistence-policy.py"))
-policy = importlib.util.module_from_spec(POLICY_SPEC)
-POLICY_SPEC.loader.exec_module(policy)
+CONTRACTS = {"auth-contract": "oidc-subject-v2", "readiness-contract": "sqlite-ro-v1",
+             "store-contract": "linkup-sqlite-v1", "data-action": "image-only"}
 SYNTHETIC_SECRET = "synthetic-only-" * 3
 
 
@@ -215,28 +213,28 @@ def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True)
-    parser.add_argument("--baseline", required=True)
+    parser.add_argument("--baseline", required=True, help="previous release, already resolved and signature-verified")
+    parser.add_argument("--baseline-version", required=True)
+    parser.add_argument("--baseline-source", required=True)
+    parser.add_argument("--arch", choices=("amd64", "arm64"), required=True)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    baseline = json.loads((ROOT / "release/rollback.json").read_text())
-    assert baseline["version"] == "0.8.1" and args.baseline == "ghcr.io/ulzuhan/linkup@" + baseline["digest"]
+    assert re.fullmatch(r"ghcr\.io/ulzuhan/linkup@sha256:[a-f0-9]{64}", args.baseline)
+    assert re.fullmatch(r"0\.\d+\.\d+", args.baseline_version) and re.fullmatch(r"[a-f0-9]{40}", args.baseline_source)
+    baseline = {"image": args.baseline, "version": args.baseline_version, "source": args.baseline_source}
     command("docker", "pull", args.baseline)
     images = {name: json.loads(command("docker", "image", "inspect", ref))[0]
               for name, ref in (("baseline", args.baseline), ("candidate", args.candidate))}
-    b1 = images["baseline"]; c = images["candidate"]
-    assert b1["Id"] == "sha256:643a0da53feb3e2e6868f30499eb214f2da5a4602de526f3200cab78ab963d0f"
-    assert b1["Config"]["Labels"]["org.opencontainers.image.revision"] == baseline["source"]
-    assert b1["Config"]["Labels"]["io.kaicorp.linkup.deployment-lane"] == "supervised-bootstrap-v1"
-    assert b1["Config"]["Labels"]["io.kaicorp.linkup.automatic-return"] == "false"
-    assert "io.kaicorp.linkup.rollback-image" not in b1["Config"]["Labels"]
-    for label in command("python3", str(ROOT / "scripts/persistence-policy.py"), "--labels").splitlines():
-        name, value = label.split("=", 1); assert c["Config"]["Labels"][name] == value
+    prev = images["baseline"]; c = images["candidate"]
+    assert prev["Config"]["Labels"]["org.opencontainers.image.revision"] == args.baseline_source
+    assert prev["Config"]["Labels"].get("org.opencontainers.image.version", args.baseline_version) == args.baseline_version
+    assert c["Config"]["Labels"]["io.kaicorp.linkup.rollback-image"] == args.baseline
+    assert c["Config"]["Labels"]["org.opencontainers.image.version"] == (ROOT / "VERSION").read_text().strip()
     for image in images.values():
-        assert image["Architecture"] == "amd64" and image["Os"] == "linux" and image["Config"]["User"] == "linkup:linkup"
-        for name, value in (("auth-contract", "oidc-subject-v2"), ("readiness-contract", "sqlite-ro-v1"),
-                            ("store-contract", "linkup-sqlite-v1"), ("data-action", "image-only")):
+        assert image["Architecture"] == args.arch and image["Os"] == "linux" and image["Config"]["User"] == "linkup:linkup"
+        for name, value in CONTRACTS.items():
             assert image["Config"]["Labels"]["io.kaicorp.linkup." + name] == value
-    assert c["Id"] == args.candidate and c["Id"] != b1["Id"]
+    assert c["Id"] == args.candidate and c["Id"] != prev["Id"]
     with tempfile.TemporaryDirectory(prefix="linkup-image-") as tmp:
         root = Path(tmp);root.chmod(0o755);data = root / "data";data.mkdir(mode=0o777);data.chmod(0o777)
         with serve(args.baseline, data) as base:
@@ -249,7 +247,7 @@ def main():
             now = int(time.time())
             auth = credentials(now)
             db.execute("INSERT INTO oidc_sessions VALUES(?,?,?,?,?,?)", ("revoked", "dev-user-id", "sid", "dev-user", auth["access_token"], now + 3600))
-            # Typed synthetic subject credential, already supported by real B1.
+            # Typed synthetic subject credential, already supported by the previous release.
             db.execute("INSERT INTO api_keys VALUES(?,?,?,?,?,?,?)", (auth["key_id"], "dev-user-id", "key", "prefix", auth["key_hash"], None, now))
             db.execute("INSERT INTO webhooks VALUES(?,?,?,?,?,?,?)", ("webhook", "sub", "https://example.org/hook", "synthetic", "link.created", 0, now))
             db.commit();integrity(db);schema(db);inventory(data)
@@ -265,7 +263,7 @@ def main():
         auth["original_api_key"] = auth["api_key"]
         auth["api_key"] = auth["route_key"]
         oidc_smoke(args.candidate, data, auth, 200)
-        # Keys created through C's real route must remain usable in signed B1.
+        # Keys created through the candidate's real route must remain usable after the return.
         oidc_smoke(args.baseline, data, auth, 200)
         with serve(args.candidate, data) as base:
             assert request(base, "/printed")[0] == 302
@@ -316,15 +314,15 @@ def main():
             restored = sqlite3.connect(target / "linkup.db");old.backup(restored);restored.close();old.close()
             (target / "linkup.db").chmod(0o666)
             oidc_smoke(args.baseline, target, {**{k:v for k,v in auth.items() if k not in ("route_key", "route_key_id")}, "api_key":auth["original_api_key"]}, 200)
-        print("PASS: exact C -> signed B1 image return over current SQLite, one app writer at a time")
+        print(f"PASS: exact candidate -> signed {args.baseline_version} image return over current SQLite on {args.arch}, one app writer at a time")
         print("PASS: API writes, slugs/owners/seconds, pause/delete, budgets, logout replay IDs and key/session deletions preserved")
         print("PASS: WAL-consistent backup and separate restore integrity/schema; OIDC discovery/login/PKCE smoke")
         print("PROVEN LIMIT: stale restore loses new writes and revives deleted session/key; manual data restore only")
         if args.report:
-            args.report.write_text(json.dumps({"status":"passed", "baseline":{**baseline,"runtime_id":b1["Id"],"published":True},
+            args.report.write_text(json.dumps({"status":"passed", "arch":args.arch, "baseline":{**baseline,"runtime_id":prev["Id"],"published":True},
                 "candidate":{"runtime_id":c["Id"],"source":c["Config"]["Labels"]["org.opencontainers.image.revision"],"published":False},
-                "data_action":"image-only-current-sqlite", "publication_authorized":policy.bootstrap_policy()["publication_authorized"],
-                "checks":["WAL backup integrity/schema", "B1/C typed cookie and real key routes", "C-created key usable after B1 return",
+                "data_action":"image-only-current-sqlite",
+                "checks":["WAL backup integrity/schema", "previous/candidate typed cookie and real key routes", "candidate-created key usable after return",
                     "current writes and original link identity preserved", "pause/delete/budget/counters preserved", "key/session/JTI revocations preserved",
                     "SQLite readiness and discovery/login/PKCE", "separate stale restore proves data loss and credential resurrection"]}, indent=2)+"\n")
 

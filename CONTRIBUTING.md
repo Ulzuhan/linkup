@@ -52,20 +52,19 @@ must keep the external test IdP and load generator fixed.
 
 ### Release artifact
 
-The tag workflow calls functional CI at the exact release SHA. CI calls
-`.github/actions/scanned-oci` once, scans the OCI layout with the existing
-Trivy v0.75.0 policy, loads its exact config ID and tests key routes, SQLite
-readiness and C -> signed B1 image return over current synthetic SQLite.
-Historical B0 remains incompatible. Source/digest and the archive are retained for seven
-days under `linkup-oci-<run-id>` and reverified after transfer. Only the tag
-publisher gets registry/signing permissions after these gates; it copies the
-same bytes, verifies signed source/tag/run/attempt and promotes only the reviewed
-version without rebuilding or moving floating aliases. The reviewed manifest
-authorizes publication only for the exact canonical v0.8.2 tag push
-(`publication_authorized=true`), separately from compatible return capability.
-The negative publication-disabled fixture still blocks before registry access.
-Synthetic tests never authorize merge, handoff or host operation. B1 keeps its
-actual bootstrap labels; C must declare its exact B1 rollback digest.
+The tag workflow calls functional CI at the exact release SHA. CI resolves the
+previous published release, verifies its signed run, and calls
+`.github/actions/scanned-oci` once per native architecture: it scans the OCI
+layout with the existing Trivy v0.75.0 policy, loads its exact config ID and
+tests key routes, SQLite readiness and candidate -> previous image return over
+current synthetic SQLite on amd64 and arm64. `release/deploy.json` must say
+`manual` (with a reason) when `internal/database/` or a contract label changed.
+Source/digest and the archive are retained for seven days under
+`linkup-oci-<run-id>` and reverified after transfer. Only the tag publisher
+gets registry/signing permissions after these gates; it copies the same bytes,
+verifies signed source/tag/run/attempt and promotes only `VERSION` without
+rebuilding or moving floating aliases. Synthetic tests never authorize merge,
+handoff or host operation.
 
 The rehearsal uses CI-only `python3-cryptography` from the runner's distribution
 to generate synthetic AES-GCM cookies matching the existing Go format; it adds

@@ -33,6 +33,7 @@ jobs:
     env:
       DIGEST: ${{ needs.ci.outputs.digest }}
       SOURCE: ${{ needs.ci.outputs.source }}
+      LINKUP_ROLLBACK_IMAGE: ${{ needs.ci.outputs.rollback }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +49,8 @@ jobs:
           sudo apt-get install --no-install-recommends -y skopeo
           tar -C "$RUNNER_TEMP/transfer" -xf "$RUNNER_TEMP/transfer/linkup-oci.tar"
           python3 scripts/oci-release.py verify --layout "$RUNNER_TEMP/transfer/linkup.oci" --digest "$DIGEST" --source "$SOURCE"
-      - name: Require separately authorized exact bootstrap publication
-        run: python3 scripts/persistence-policy.py --publication
+      - name: The stable tag is the authorization and must name the reviewed VERSION
+        run: test "$GITHUB_REF" = "refs/tags/v$(cat VERSION)"
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io

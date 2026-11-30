@@ -216,12 +216,13 @@ docker compose pull && docker compose up -d
 Schema migrations run at startup, inside `database.Open`. To roll back, put the
 previous digest back — but read what the newer version's migration did first: an
 applied migration does not undo itself.
-# Reviewed image-only deployment preparation
+# Release and CD lane
 
-The prospective 0.8.x lane and its exact signed baseline are documented in
-[release/README.md](release/README.md). It requires functional CI at the same
-source SHA, the tested/scanned OCI and a return rehearsal over current SQLite.
-Preparing this lane does not activate a deployment or authorize a release.
+Every release is tested against the previous published release, resolved
+automatically, with a return rehearsal over current SQLite on amd64 and arm64.
+`release/deploy.json` declares whether the KaiCorp CD host may deploy it
+unattended. See [release/README.md](release/README.md). CI and publication do
+not deploy anything by themselves.
 
 ## Corrected readiness and OIDC keys (draft)
 
@@ -230,8 +231,4 @@ using a fresh read-only connection and returns a generic503 on failure. It does
 not test write access, free disk or full integrity. Existing healthcheck paths
 remain valid. Historical OIDC API keys need reissue from a verified login because
 the old rows cannot safely distinguish subject from a mutable login name.
-The supervised B1 0.8.1 cutover is complete. C 0.8.2 prepares compatible image
-return to that exact signed B1 without changing production behavior or schema.
-Publication is authorized only for the exact reviewed v0.8.2 tag; the normal
-infra gate, host handoff and automation require the authorized supervised
-sequence and its operational checks. See [the contract and limits](release/README.md).
+See [the contract and limits](release/README.md).

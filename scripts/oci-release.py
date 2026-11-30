@@ -2,7 +2,6 @@
 """Verifica/carga/mezcla/copia el mismo layout OCI. Nunca construye una imagen."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,17 +14,30 @@ REPOSITORY = "ghcr.io/ulzuhan/linkup"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 HEX = re.compile(r"[a-f0-9]{64}")
 SUPPORTED_ARCHES = ("amd64", "arm64")
-SPEC = importlib.util.spec_from_file_location("rollback_baseline", Path(__file__).with_name("rollback-baseline.py"))
-rollback_baseline = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(rollback_baseline)
-ROLLBACK = rollback_baseline.image()
-POLICY_SPEC = importlib.util.spec_from_file_location("persistence_policy", Path(__file__).with_name("persistence-policy.py"))
-policy = importlib.util.module_from_spec(POLICY_SPEC)
-POLICY_SPEC.loader.exec_module(policy)
+ROOT = Path(__file__).resolve().parents[1]
+# Previous release resolved and verified once by the build (scripts/rollback-baseline.py verify);
+# it travels as a job output, so no step here needs the network or credentials.
+ROLLBACK = os.environ.get("LINKUP_ROLLBACK_IMAGE", "")
+CONTRACTS = {
+    "io.kaicorp.linkup.store-contract": "linkup-sqlite-v1",
+    "io.kaicorp.linkup.data-action": "image-only",
+    "io.kaicorp.linkup.auth-contract": "oidc-subject-v2",
+    "io.kaicorp.linkup.readiness-contract": "sqlite-ro-v1",
+}
 
 
 class Refused(RuntimeError):
     pass
+
+
+def release_version(root=ROOT):
+    path = root / "VERSION"
+    if path.is_symlink() or not path.is_file():
+        raise Refused("regular release VERSION file required")
+    version = path.read_text().strip()
+    if not re.fullmatch(r"0\.\d+\.\d+", version):
+        raise Refused("invalid release VERSION")
+    return version
 
 
 def command(*args):
@@ -126,9 +138,9 @@ def verify(layout, expected, source, expected_arches=SUPPORTED_ARCHES):
             if ("https://spdx.dev/Document" not in preds
                     or not any(value.startswith("https://slsa.dev/provenance/") for value in preds)):
                 raise Refused(f"missing attestation reference for runtime {manifest_digest}")
-    expected_version = policy.release_version()
-    expected_labels = policy.release_labels()
-    auto_return = policy.bootstrap_policy()["automatic_return"]
+    expected_version = release_version()
+    if not re.fullmatch(re.escape(REPOSITORY) + r"@sha256:[a-f0-9]{64}", ROLLBACK):
+        raise Refused("verified previous release image (LINKUP_ROLLBACK_IMAGE) required")
     image_ids = []
     for arch in expected_arches:
         _, image_id, config = runtimes[arch]
@@ -136,12 +148,8 @@ def verify(layout, expected, source, expected_arches=SUPPORTED_ARCHES):
         if (config.get("architecture") != arch or config.get("os") != "linux"
                 or labels.get("org.opencontainers.image.revision") != source
                 or labels.get("org.opencontainers.image.version") != expected_version
-                or labels.get("io.kaicorp.linkup.store-contract") != "linkup-sqlite-v1"
-                or labels.get("io.kaicorp.linkup.data-action") != "image-only"
-                or labels.get("io.kaicorp.linkup.auth-contract") != "oidc-subject-v2"
-                or labels.get("io.kaicorp.linkup.readiness-contract") != "sqlite-ro-v1"
-                or any(labels.get(name) != value for name, value in expected_labels.items())
-                or (not auto_return and "io.kaicorp.linkup.rollback-image" in labels)):
+                or any(labels.get(name) != value for name, value in CONTRACTS.items())
+                or labels.get("io.kaicorp.linkup.rollback-image") != ROLLBACK):
             raise Refused("runtime provenance/rollback contract labels differ")
         image_ids.append(image_id)
     return image_ids[0] if len(image_ids) == 1 else ",".join(image_ids)
@@ -204,10 +212,13 @@ def copy(layout, expected, tag):
 
 
 def publication_context(source=None):
-    match = re.fullmatch(r"refs/tags/v(0\.8\.[1-9][0-9]*)", os.environ.get("GITHUB_REF", ""))
+    """The stable tag push is the publication authorization; it must name the reviewed VERSION."""
+    match = re.fullmatch(r"refs/tags/v(0\.\d+\.\d+)", os.environ.get("GITHUB_REF", ""))
     if (not match or os.environ.get("GITHUB_EVENT_NAME") != "push"
             or os.environ.get("GITHUB_REPOSITORY") != "Ulzuhan/linkup"):
         raise Refused("publication only from a stable tag push in Ulzuhan/linkup")
+    if match[1] != release_version():
+        raise Refused("tag v" + match[1] + " differs from VERSION " + release_version())
     if source is not None and os.environ.get("GITHUB_SHA") != source:
         raise Refused("publisher source differs from the exact gated tag SHA")
     return match[1]
@@ -288,7 +299,6 @@ def main():
         image_id = verify(args.layout, args.digest, args.source, expected_arches=parse_arches(arch_sel))
     if args.action in ("candidate", "promote"):
         version = publication_context(args.source)
-        command(sys.executable, str(Path(__file__).with_name("persistence-policy.py")), "--publication")
         immutable_version(version, args.digest)
         if args.action == "candidate":
             run_id = os.environ.get("GITHUB_RUN_ID", "")

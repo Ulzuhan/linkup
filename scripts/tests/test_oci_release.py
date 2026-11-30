@@ -11,6 +11,7 @@ import unittest
 import sys
 from unittest.mock import patch
 
+os.environ["LINKUP_ROLLBACK_IMAGE"] = "ghcr.io/ulzuhan/linkup@sha256:" + "a" * 64
 SPEC = importlib.util.spec_from_file_location("oci", Path(__file__).parents[1] / "oci-release.py")
 oci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(oci)
@@ -27,9 +28,9 @@ def make_layout(base, arch="amd64", source=SOURCE, label_overrides=None):
     labels = {
         "io.kaicorp.linkup.data-action": "image-only",
         "org.opencontainers.image.revision": source,
-        "org.opencontainers.image.version": oci.policy.release_version(),
+        "org.opencontainers.image.version": oci.release_version(),
         "io.kaicorp.linkup.store-contract": "linkup-sqlite-v1",
-        **oci.policy.release_labels(),
+        "io.kaicorp.linkup.rollback-image": oci.ROLLBACK,
         "io.kaicorp.linkup.auth-contract": "oidc-subject-v2",
         "io.kaicorp.linkup.readiness-contract": "sqlite-ro-v1",
     }
@@ -153,58 +154,40 @@ class OCITests(unittest.TestCase):
 
     def test_publication_is_impossible_from_pr_main_dispatch_or_fork(self):
         good = {"GITHUB_REF": "refs/tags/v0.8.101", "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "Ulzuhan/linkup", "GITHUB_SHA": SOURCE}
-        with patch.dict(os.environ, good, clear=True):
-            self.assertEqual(oci.publication_context(SOURCE), "0.8.101")
-        for key, value in (("GITHUB_REF", "refs/heads/main"), ("GITHUB_EVENT_NAME", "pull_request"),
-                           ("GITHUB_EVENT_NAME", "workflow_dispatch"), ("GITHUB_REPOSITORY", "fork/linkup"),
-                           ("GITHUB_REF", "refs/tags/v0.8.0"), ("GITHUB_REF", "refs/tags/v0.8.1-rc.1"), ("GITHUB_SHA", "a" * 40)):
-            with patch.dict(os.environ, dict(good, **{key: value}), clear=True):
-                with self.assertRaises(oci.Refused):
-                    oci.publication_context(SOURCE)
+        with patch.object(oci, "release_version", return_value="0.8.101"):
+            with patch.dict(os.environ, good, clear=True):
+                self.assertEqual(oci.publication_context(SOURCE), "0.8.101")
+            for key, value in (("GITHUB_REF", "refs/heads/main"), ("GITHUB_EVENT_NAME", "pull_request"),
+                               ("GITHUB_EVENT_NAME", "workflow_dispatch"), ("GITHUB_REPOSITORY", "fork/linkup"),
+                               ("GITHUB_REF", "refs/tags/v0.8.0"), ("GITHUB_REF", "refs/tags/v0.8.102"),
+                               ("GITHUB_REF", "refs/tags/v0.8.101-rc.1"), ("GITHUB_SHA", "a" * 40)):
+                with patch.dict(os.environ, dict(good, **{key: value}), clear=True):
+                    with self.subTest(key=key, value=value), self.assertRaises(oci.Refused):
+                        oci.publication_context(SOURCE)
 
-    def test_historical_rollback_label_is_forbidden_even_on_corrected_runtime(self):
+    def relabel(self, change):
         root = copy.deepcopy(self.root)
         config = json.loads(oci.blob(self.layout, self.config))
-        config["config"]["Labels"]["io.kaicorp.linkup.rollback-image"] = "ghcr.io/ulzuhan/linkup@sha256:a5290582739571c41f12ce24d8ab1c5967fcd2d62fbb2e1a4854971c3103625f"
+        change(config["config"]["Labels"])
         manifest = json.loads(oci.blob(self.layout, root["manifests"][0]))
         manifest["config"] = self.put(config)
         descriptor = self.put(manifest)
         descriptor["platform"] = {"architecture": "amd64", "os": "linux"}
         root["manifests"][0] = descriptor
         root["manifests"][1]["annotations"]["vnd.docker.reference.digest"] = descriptor["digest"]
-        with self.assertRaises(oci.Refused):
-            self.verify(root)
+        return root
 
-    def test_missing_reviewed_deployment_lane_and_return_labels_are_rejected(self):
-        for label in ("io.kaicorp.linkup.deployment-lane", "io.kaicorp.linkup.automatic-return"):
-            root = copy.deepcopy(self.root)
-            config = json.loads(oci.blob(self.layout, self.config))
-            config["config"]["Labels"].pop(label)
-            manifest = json.loads(oci.blob(self.layout, root["manifests"][0]))
-            manifest["config"] = self.put(config)
-            descriptor = self.put(manifest)
-            descriptor["platform"] = {"architecture": "amd64", "os": "linux"}
-            root["manifests"][0] = descriptor
-            root["manifests"][1]["annotations"]["vnd.docker.reference.digest"] = descriptor["digest"]
-            with self.subTest(label=label), self.assertRaises(oci.Refused):
-                self.verify(root)
+    def test_rollback_label_must_be_the_verified_previous_release(self):
+        other = "ghcr.io/ulzuhan/linkup@sha256:a5290582739571c41f12ce24d8ab1c5967fcd2d62fbb2e1a4854971c3103625f"
+        for name, change in (("other", lambda labels: labels.update({"io.kaicorp.linkup.rollback-image": other})),
+                             ("missing", lambda labels: labels.pop("io.kaicorp.linkup.rollback-image"))):
+            with self.subTest(name=name), self.assertRaises(oci.Refused):
+                self.verify(self.relabel(change))
 
-    def test_compatible_return_lane_still_requires_exact_rollback_label(self):
-        old = dict(oci.policy.bootstrap_policy(), lane="compatible-image-return-v1", automatic_return=True)
-        with patch.object(oci.policy, "bootstrap_policy", return_value=old):
-            self.config, self.root, self.root_digest, self.put_fn = make_layout(self.layout)
-            self.assertEqual(self.verify(), self.config["digest"])
-            config = json.loads(oci.blob(self.layout, self.config))
-            del config["config"]["Labels"]["io.kaicorp.linkup.rollback-image"]
-            root = copy.deepcopy(self.root)
-            manifest = json.loads(oci.blob(self.layout, root["manifests"][0]))
-            manifest["config"] = self.put(config)
-            descriptor = self.put(manifest)
-            descriptor["platform"] = {"architecture": "amd64", "os": "linux"}
-            root["manifests"][0] = descriptor
-            root["manifests"][1]["annotations"]["vnd.docker.reference.digest"] = descriptor["digest"]
-            with self.assertRaises(oci.Refused):
-                self.verify(root)
+    def test_without_the_verified_previous_release_nothing_verifies(self):
+        for value in ("", "ghcr.io/ulzuhan/linkup:0.8.3", "ghcr.io/another/linkup@sha256:" + "a" * 64):
+            with self.subTest(value=value), patch.object(oci, "ROLLBACK", value), self.assertRaises(oci.Refused):
+                self.verify()
 
     def test_publication_signature_requires_certificate_source_digest_run_and_attempt(self):
         expected = "sha256:" + "c" * 64
@@ -233,7 +216,7 @@ class OCITests(unittest.TestCase):
                 with self.subTest(fault=fault), patch.object(oci, "command", return_value=json.dumps(wrong).encode()), self.assertRaises(oci.Refused):
                     oci.verify_publication_signature(expected, SOURCE, "0.8.101")
 
-    def test_candidate_and_promote_are_blocked_without_policy_before_registry_access(self):
+    def test_candidate_and_promote_are_blocked_when_the_tag_is_not_version_before_registry_access(self):
         for action in ("candidate", "promote"):
             args = ["oci-release.py", action, "--layout", str(self.layout), "--digest", "sha256:" + "c" * 64, "--source", SOURCE]
             env = {"GITHUB_REF": "refs/tags/v0.8.101", "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "Ulzuhan/linkup", "GITHUB_SHA": SOURCE}
@@ -243,10 +226,10 @@ class OCITests(unittest.TestCase):
                 registry.assert_not_called()
                 copier.assert_not_called()
 
-    def test_prepared_lane_promotes_exact_version_only_without_floating_aliases(self):
+    def test_tag_promotes_exact_version_only_without_floating_aliases(self):
         args = ["oci-release.py", "promote", "--layout", str(self.layout), "--digest", "sha256:" + "c" * 64, "--source", SOURCE]
         env = {"GITHUB_REF": "refs/tags/v0.8.101", "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "Ulzuhan/linkup", "GITHUB_SHA": SOURCE}
-        with patch.object(sys, "argv", args), patch.dict(os.environ, env, clear=True), patch.object(oci, "verify", return_value=self.config["digest"]), patch.object(oci, "command", return_value=b""), patch.object(oci, "immutable_version"), patch.object(oci, "verify_publication_signature") as signature, patch.object(oci, "copy") as copier:
+        with patch.object(sys, "argv", args), patch.dict(os.environ, env, clear=True), patch.object(oci, "release_version", return_value="0.8.101"), patch.object(oci, "verify", return_value=self.config["digest"]), patch.object(oci, "immutable_version"), patch.object(oci, "verify_publication_signature") as signature, patch.object(oci, "copy") as copier:
             oci.main()
             signature.assert_called_once_with("sha256:" + "c" * 64, SOURCE, "0.8.101")
             copier.assert_called_once_with(self.layout, "sha256:" + "c" * 64, "0.8.101")

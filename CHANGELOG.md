@@ -5,6 +5,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- CI tests every candidate against the previous published release, resolved
+  from the tags and verified by its signed run, with the full image-return
+  rehearsal on amd64 and arm64. `release/deploy.json` declares the CD lane;
+  schema/writer/readiness or contract changes require `manual`.
+- The stable tag `v` + `VERSION` authorizes publication. The per-version
+  bootstrap manifests and the frozen production Go hash list are retired.
+
 ## [0.8.1] - 2026-10-06
 
 ### Fixed

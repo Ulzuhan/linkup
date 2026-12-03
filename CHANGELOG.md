@@ -5,6 +5,17 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-04
+
+### Security
+
+- The runtime image picks up the Alpine fixes for busybox (CVE-2026-140044,
+  1.37.0-r32) and OpenSSL (CVE-2026-107494 and CVE-2026-124709, 3.5.10-r0).
+  0.8.3 carries the affected packages; its Go binary has no known fixed HIGH or
+  CRITICAL vulnerability. No Go source or module changes since 0.8.3.
+- The runtime stage is always rebuilt without cache in CI, so `apk upgrade`
+  cannot be reused from an older layer.
+
 ### Changed
 
 - CI tests every candidate against the previous published release, resolved

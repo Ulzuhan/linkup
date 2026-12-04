@@ -249,10 +249,29 @@ Then the `kaicorp-release` App opens "Preparar vX.Y.Z" with the next patch
 commit, the App pushes the tag and `release.yml` publishes it like any release. The
 KaiCorp CD deploys it by itself, because it is a patch.
 
-The files that never reach the image (`OUTSIDE_IMAGE`) are `renovate.json` and
-the automatic release itself: its workflow, `scripts/release-auto.py`, its tests
-and this document. A test checks that none of them reaches the final stage of the
-`Dockerfile`.
+The files that never reach the image (`OUTSIDE_IMAGE`, in
+`scripts/release-auto.py`) are those that cannot change the bytes or the labels
+of what is published:
+
+- `renovate.json` and the automatic release itself: its workflow,
+  `scripts/release-auto.py`, its tests and this document;
+- the tests that only the `test` job of `ci.yml` runs: `**/*_test.go`, `tests/`
+  and `scripts/tests/`;
+- `trivy-weekly.yml`, which only scans the latest release;
+- the documentation: `README.md` and `docs/`.
+
+`ci.yml` is not on the list, because `release.yml` calls it to build the image.
+
+A test may decide **whether** a release is published (CI on `main` must be
+green), never **what** is published. Two tests hold this:
+
+- **The final-stage test:** it checks, file by file, that none of them reaches
+  the final stage of the `Dockerfile`. `go build` never compiles a `_test.go`
+  file, and another test checks that no `go:embed` picks one up.
+- **The build-path test:** it walks what `release.yml`, the building jobs of
+  `ci.yml` and the `scanned-oci` action run, and fails if any of it is on the list.
+  Jobs that only test are left out of that walk, and the test checks that they
+  hand nothing to the jobs that build: no artifacts, no outputs.
 
 A human pull request that only touches `OUTSIDE_IMAGE` does not stop the release.
 Any other human commit, including a Renovate pull request merged by hand or a

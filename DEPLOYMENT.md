@@ -232,3 +232,38 @@ not test write access, free disk or full integrity. Existing healthcheck paths
 remain valid. Historical OIDC API keys need reissue from a verified login because
 the old rows cannot safely distinguish subject from a mutable login name.
 See [the contract and limits](release/README.md).
+
+## Weekly automatic release
+
+On Mondays at 14:17 UTC, `release-auto.yml` looks at what reached `main` since
+the last tag. There is a release when all of this holds:
+
+- every commit is an update that Renovate merged by itself after the required
+  CI, or a pull request that only touches files that never reach the image;
+- at least one changes something besides `.github/` and those files;
+- none touches `release/` or persistence (`internal/database/`);
+- `release/deploy.json` says `auto` and CI is green on `main`.
+
+Then the `kaicorp-release` App opens "Preparar vX.Y.Z" with the next patch
+(`VERSION` and `CHANGELOG.md`) with auto-merge on. When CI on `main` passes on that
+commit, the App pushes the tag and `release.yml` publishes it like any release. The
+KaiCorp CD deploys it by itself, because it is a patch.
+
+The files that never reach the image (`OUTSIDE_IMAGE`) are `renovate.json` and
+the automatic release itself: its workflow, `scripts/release-auto.py`, its tests
+and this document. A test checks that none of them reaches the final stage of the
+`Dockerfile`.
+
+A human pull request that only touches `OUTSIDE_IMAGE` does not stop the release.
+Any other human commit, including a Renovate pull request merged by hand or a
+commit without a pull request, stops the automatic release until the next tag: a
+person prepares that release. The job stays green and says why. It goes red, and
+GitHub notifies, when CI on `main` is red, a version is prepared without its tag,
+a release pull request is still open, or a change touches `release/` or
+persistence.
+
+A manual run (`workflow_dispatch`) is a dry run unless `dry_run` is unticked: it
+decides, tries the App token and opens nothing. The App key lives in the
+`release` environment, which only `main` can use. To stop automatic releases,
+`gh workflow disable release-auto.yml` and close the release pull request if one
+is open. The design is in `kaicorplabs-infra/historia/47`.

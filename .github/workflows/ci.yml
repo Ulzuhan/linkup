@@ -198,7 +198,7 @@ jobs:
   artifact-roundtrip:
     needs: oci-merge
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,8 +214,10 @@ jobs:
           SOURCE: ${{ needs.oci-merge.outputs.source }}
           LINKUP_ROLLBACK_IMAGE: ${{ needs.oci-merge.outputs.rollback }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y skopeo
+          # A slow mirror once hung apt-get past the job limit: bound each call and retry instead.
+          apt=(sudo timeout 300 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30)
+          "${apt[@]}" update -qq
+          "${apt[@]}" install --no-install-recommends -y skopeo
           test "$(cat "$RUNNER_TEMP/transfer/linkup-oci-source.txt")" = "$SOURCE"
           test "$(cat "$RUNNER_TEMP/transfer/linkup-oci-digest.txt")" = "$DIGEST"
           tar -C "$RUNNER_TEMP/transfer" -xf "$RUNNER_TEMP/transfer/linkup-oci.tar"

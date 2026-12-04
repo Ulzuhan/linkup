@@ -5,6 +5,23 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-04
+
+### Changed
+
+No change to LinkUp itself: the image is built from the same code as 0.8.5,
+and nothing in the database schema, API, sessions or runtime configuration
+changes. `release/deploy.json` stays `auto`.
+
+- The weekly Trivy scan follows the newest `vX.Y.Z` on `linux/arm64`, which is
+  what the KaiCorp CD runs, on `ubuntu-24.04`. It used to scan `latest`, which
+  stopped moving at 0.8.0 (amd64 only) when releases moved to tags (#47).
+- `artifact-roundtrip` gets 20 minutes, and every `apt-get` call has a timeout
+  and retries: on 2026-12-04 a slow mirror hung it and the publication of 0.8.4
+  had to be rerun (#47).
+- Released by hand because these workflows are not among the files the
+  automatic release ignores; from here it goes back to Renovate's updates.
+
 ## [0.8.5] - 2026-12-04
 
 ### Changed

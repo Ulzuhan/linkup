@@ -5,6 +5,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-04
+
+### Changed
+
+Dependency updates that Renovate merged after CI passed. No change to
+LinkUp's own code, database schema, API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- fix(deps): update module modernc.org/sqlite to v1.64.0 (#46)
+
 ## [0.8.4] - 2026-12-04
 
 ### Security

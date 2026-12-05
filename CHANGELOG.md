@@ -5,6 +5,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-06
+
+### Changed
+
+- The KaiCorp app switcher and the footer list TripPanel
+  (`trippanel.kaicorplabs.com`), after LinkUp, as the KaiCorp Labs home page
+  does. Signed in, the switcher link carries `/?sso=1` like the other tools.
+- No change to LinkUp's own code, database schema, API, sessions or runtime
+  configuration: only `internal/web/templates/layout.html` changes, and
+  `tests/web_test.go` checks both links. `release/deploy.json` stays `auto`.
+- Released by hand because the template is part of the image, which the
+  automatic release counts as human; from here it goes back to Renovate's
+  updates.
+
 ## [0.8.6] - 2026-12-04
 
 ### Changed

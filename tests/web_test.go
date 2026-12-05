@@ -155,6 +155,23 @@ func TestAnonymousHomeIsAFrontPage(t *testing.T) {
 	}
 }
 
+// The app switcher and the footer list the same KaiCorp tools as the home
+// page, TripPanel included, so moving between them never depends on which
+// one you happen to be in.
+func TestSwitcherAndFooterListTripPanel(t *testing.T) {
+	h, done := setupPublicServer(t)
+	defer done()
+	body := get(t, h, "/").Body.String()
+	for _, want := range []string{
+		`<a href="https://trippanel.kaicorplabs.com" class="kc-switcher-link"><span class="kc-switcher-meta"><span>TripPanel</span><span class="kc-switcher-desc">Group travel itineraries</span>`,
+		`<a href="https://trippanel.kaicorplabs.com">TripPanel</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}
+
 // With a session the same address is the workspace, with the account menu in
 // the shared header.
 func TestSignedInHomeIsTheDashboard(t *testing.T) {

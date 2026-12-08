@@ -5,6 +5,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-08
+
+### Changed
+
+Dependency updates that Renovate merged after CI passed. No change to
+LinkUp's own code, database schema, API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- fix(deps): update module github.com/coreos/go-oidc/v3 to v3.22.0 (#51)
+
 ## [0.8.7] - 2026-12-06
 
 ### Changed

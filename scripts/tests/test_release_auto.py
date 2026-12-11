@@ -201,7 +201,7 @@ class DecideTests(Scenario):
     def test_human_pull_requests_that_only_touch_tests_or_docs_do_not_block(self):
         self.renovate(30)
         self.human(31, ["internal/services/auth_benchmark_test.go", "tests/api_test.go",
-                        "scripts/tests/test_oci_release.py", ".github/workflows/trivy-weekly.yml"], title="Pruebas")
+                        "scripts/tests/test_oci_release.py"], title="Pruebas")
         self.human(32, ["README.md", "docs/benchmarks/README.md"], title="Docs")
         decision = self.decide()
         self.assertEqual((decision["result"], decision["skip"], decision["red"]), ("release", [], []))
@@ -489,7 +489,7 @@ class PatternTests(unittest.TestCase):
 
     def test_the_list(self):
         for path in ("renovate.json", "internal/services/auth_benchmark_test.go", "scripts/tests/test_rollback_baseline.py",
-                     "tests/api_test.go", ".github/workflows/trivy-weekly.yml", "README.md", "docs/benchmarks/README.md"):
+                     "tests/api_test.go", ".github/workflows/release-auto.yml", "README.md", "docs/benchmarks/README.md"):
             with self.subTest(path=path):
                 self.assertTrue(release.outside_image(path))
         for path in ("Dockerfile", ".dockerignore", "go.mod", "internal/services/api_key_service.go", ".github/workflows/ci.yml",

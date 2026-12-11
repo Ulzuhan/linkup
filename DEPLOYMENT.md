@@ -257,7 +257,6 @@ of what is published:
   `scripts/release-auto.py`, its tests and this document;
 - the tests that only the `test` job of `ci.yml` runs: `**/*_test.go`, `tests/`
   and `scripts/tests/`;
-- `trivy-weekly.yml`, which only scans the latest release;
 - the documentation: `README.md` and `docs/`.
 
 `ci.yml` is not on the list, because `release.yml` calls it to build the image.

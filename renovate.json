@@ -1,15 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
+    "github>Ulzuhan/kaicorplabs-ci:renovate-preset.json",
     ":semanticCommits"
-  ],
-  "timezone": "Europe/Madrid",
-  "schedule": [
-    "before 6am on monday"
-  ],
-  "labels": [
-    "dependencies"
   ],
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",

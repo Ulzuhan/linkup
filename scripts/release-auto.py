@@ -60,9 +60,8 @@ OUTSIDE_IMAGE = (
     "renovate.json", "DEPLOYMENT.md", ".github/workflows/release-auto.yml",
     "scripts/release-auto.py", "scripts/tests/test_release_auto.py",
     # Tests that only the `test` job of ci.yml runs: it hands nothing to the jobs that build.
-    # ci.yml itself stays out (release.yml calls it to build the image); trivy-weekly.yml
-    # only scans the latest release.
-    "**/*_test.go", "tests/**", "scripts/tests/**", ".github/workflows/trivy-weekly.yml",
+    # ci.yml itself stays out (release.yml calls it to build the image).
+    "**/*_test.go", "tests/**", "scripts/tests/**",
     # Documentation.
     "README.md", "docs/**",
 )

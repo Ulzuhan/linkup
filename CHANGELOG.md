@@ -5,6 +5,22 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
+### Changed
+
+- Use a React workspace for creating, finding and managing links, with a
+  browser-only cleaning example on the public page. The interface supports
+  English, Spanish, French and German, with light and dark themes.
+- Keep drafts across language changes and show the cleaned destination,
+  advanced routing, limits and PIN controls in the editor. Go continues to
+  serve the embedded application and handle redirects on the existing store.
+
+### Fixed
+
+- Show the current destination in previews after editing a link.
+- Use the same loopback address for local QR codes and copied links.
+
 ## [0.8.10] - 2026-12-14
 
 ### Fixed

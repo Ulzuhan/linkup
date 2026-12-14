@@ -5,6 +5,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-14
+
+### Fixed
+
+- Keep the demo glow inside the page on narrow screens so the public landing
+  page fits the viewport with the app menu open or closed.
+
 ## [0.8.9] - 2026-12-14
 
 ### Changed

@@ -639,7 +639,8 @@ main { flex: 1 0 auto; padding-bottom: 48px; }
 .land-fine { display: grid; gap: 4px; font-size: 13px; color: var(--text-3); }
 .land-fine a { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .demo-wrap { position: relative; max-width: 32rem; margin-inline: auto; width: 100%; }
-.demo-wrap::before { content: ""; position: absolute; inset: -12%; z-index: -1; border-radius: 50%; background: radial-gradient(50% 50% at 40% 40%, var(--accent-soft-2), transparent 70%), radial-gradient(40% 40% at 70% 70%, var(--ember-soft), transparent 70%); filter: blur(30px); }
+/* Keep the decorative glow within the narrowest container gutter. */
+.demo-wrap::before { content: ""; position: absolute; inset: -12% -1rem; z-index: -1; border-radius: 50%; background: radial-gradient(50% 50% at 40% 40%, var(--accent-soft-2), transparent 70%), radial-gradient(40% 40% at 70% 70%, var(--ember-soft), transparent 70%); filter: blur(30px); }
 .demo { overflow: hidden; animation: rise var(--t-slow) var(--ease) both; }
 .demo-top { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
 .demo-top > svg { width: 15px; height: 15px; color: var(--accent-text); }

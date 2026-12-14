@@ -5,6 +5,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-14
+
+### Changed
+
+- Use the shared KaiCorp header in four languages and keep PIN and URL fields
+  intact when changing language or appearance.
+
 ## [0.8.8] - 2026-12-08
 
 ### Changed

@@ -156,55 +156,17 @@
     });
   }
 
-  /* ── Theme ──────────────────────────────────────────────────────────────
-     The same contract as the rest of the family and as theme.js in <head>:
-     localStorage.theme is "dark", "light" or "system", dark is the default,
-     the resolved value is a class on <html> plus color-scheme. The header
-     button flips between light and dark; the setting in Settings can also
-     say "system". */
-  const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-  // A ?theme= in the address wins for this page load, as theme.js already
-  // honoured before the first paint, until the person changes the theme.
-  let forced = (() => {
-    try { const v = new URLSearchParams(location.search).get('theme'); return v === 'light' || v === 'dark' ? v : null; }
-    catch (e) { return null; }
-  })();
-  const storedTheme = () => {
-    if (forced) return forced;
-    try { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' || v === 'system' ? v : 'dark'; }
-    catch (e) { return 'dark'; }
-  };
-  const resolveTheme = (t) => (t === 'system' ? (media && media.matches ? 'dark' : 'light') : t);
-  function applyTheme() {
-    const resolved = resolveTheme(storedTheme());
-    const root = document.documentElement;
-    root.classList.remove('light', 'dark');
-    root.classList.add(resolved);
-    root.style.colorScheme = resolved;
-    const btn = $('#theme-toggle');
-    if (btn) {
-      btn.setAttribute('aria-label', resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-      btn.title = resolved === 'dark' ? 'Light theme' : 'Dark theme';
-    }
-  }
-  function setTheme(t) {
-    forced = null;
-    try { localStorage.setItem('theme', t); } catch (e) { /* private mode: the choice lasts the page */ }
-    applyTheme();
-    const seg = $('#theme-seg');
-    if (seg) $$('input', seg).forEach((r) => { r.checked = r.value === t; });
-    if (seg) syncSegment(seg);
-  }
+  // Keep Settings and the suite menu in sync without replacing the form.
   function setupTheme() {
-    applyTheme();
-    on($('#theme-toggle'), 'click', () => setTheme(resolveTheme(storedTheme()) === 'dark' ? 'light' : 'dark'));
     const seg = $('#theme-seg');
-    if (seg) {
-      const current = storedTheme();
-      $$('input', seg).forEach((r) => { r.checked = r.value === current; });
-      on(seg, 'change', (e) => { if (e.target && e.target.value) setTheme(e.target.value); });
-    }
-    if (media) on(media, 'change', () => { if (storedTheme() === 'system') applyTheme(); });
+    if (!seg) return;
+    const reflect = mode => {
+      $$('input', seg).forEach(r => { r.checked = r.value === mode; });
+      syncSegment(seg);
+    };
+    reflect($('.kn [data-kn-mode][aria-pressed=true]')?.dataset.knMode || 'dark');
+    on(document, 'kc:appearance', event => reflect(event.detail));
+    on(seg, 'change', event => document.dispatchEvent(new CustomEvent('kc:set-theme', { detail: event.target.value })));
   }
 
   /* ── Segmented controls: a thumb that slides under the chosen option ── */
@@ -880,26 +842,8 @@
       .catch(() => {});
   }
 
-  /* ── App Switcher popover ARIA sync ─────────────────────────────────── */
-  function setupAppSwitcher() {
-    const panel = $('#kc-app-switcher');
-    const btn = $('[popovertarget="kc-app-switcher"]');
-    if (!panel || !btn) return;
-    on(panel, 'toggle', (event) => {
-      btn.setAttribute('aria-expanded', event.newState === 'open' ? 'true' : 'false');
-    });
-    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
-      on(btn, 'click', () => {
-        const nextOpen = !panel.classList.contains(':popover-open');
-        panel.classList.toggle(':popover-open', nextOpen);
-        btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-      });
-    }
-  }
-
   /* ── Go ─────────────────────────────────────────────────────────────── */
   function init() {
-    setupAppSwitcher();
     setupSegments();
     setupTheme();
     setupAccountMenu();

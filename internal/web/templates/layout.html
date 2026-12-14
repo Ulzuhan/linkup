@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-kc-host="linkup">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{.AssetVersion}}">
   {{/* Resolves the theme before the first paint; see the file for the contract
        it shares with the rest of the family. */}}
+  <link rel="stylesheet" href="/static/kc/nav.css?v={{.AssetVersion}}">
   <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
 </head>
 <body>
@@ -85,72 +86,8 @@
     <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
   </svg>
 
-  {{/* The header: the brand on the left; the screen's own action, who is
-       signed in and the theme on the right, like the rest of the family. */}}
-  <header class="hdr">
-    <div class="container hdr-inner">
-      {{if .FooterLinks}}
-        <button type="button" class="btn btn-ghost btn-icon kc-switcher-btn" popovertarget="kc-app-switcher" popovertargetaction="toggle" aria-controls="kc-app-switcher" aria-expanded="false" aria-label="KaiCorp Labs apps" title="KaiCorp Labs apps">
-          <svg aria-hidden="true"><use href="#i-apps"/></svg>
-        </button>
-        <nav id="kc-app-switcher" class="kc-switcher-panel" popover="auto" aria-label="KaiCorp Labs apps">
-          <p class="kc-switcher-title">KaiCorp Labs</p>
-          <ul class="kc-switcher-list">
-            <li><a href="https://tabup.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>TabUp</span><span class="kc-switcher-desc">Shared expenses</span></span></a></li>
-            <li><a href="https://qr.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>QR-Forge</span><span class="kc-switcher-desc">Dynamic QR codes</span></span></a></li>
-            <li><a href="https://docdrop.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>DocDrop</span><span class="kc-switcher-desc">Encrypted file drops</span></span></a></li>
-            <li><a href="https://secret.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>SecretDrop</span><span class="kc-switcher-desc">One-time secrets</span></span></a></li>
-            <li><a href="https://pixel.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>Pixelforge</span><span class="kc-switcher-desc">Image tools</span></span></a></li>
-            <li><a href="https://link.kaicorplabs.com" class="kc-switcher-link" aria-current="page"><span class="kc-switcher-meta"><span>LinkUp</span><span class="kc-switcher-desc">Privacy short links</span></span><span class="kc-switcher-badge">Current</span></a></li>
-            <li><a href="https://trippanel.kaicorplabs.com{{if .User.Username}}/?sso=1{{end}}" class="kc-switcher-link"><span class="kc-switcher-meta"><span>TripPanel</span><span class="kc-switcher-desc">Group travel itineraries</span></span></a></li>
-          </ul>
-          <hr class="kc-switcher-sep">
-          <div class="kc-switcher-foot">
-            <a href="https://account.kaicorplabs.com/" class="kc-switcher-link">Your account</a>
-            <a href="https://kaicorplabs.com/" class="kc-switcher-link">kaicorplabs.com</a>
-          </div>
-        </nav>
-      {{end}}
-      <a href="/" class="brand" aria-label="LinkUp home">
-        <svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>
-        <span class="brand-name">LinkUp</span>
-      </a>
-      <div class="hdr-actions">
-        {{if .User.Username}}
-          {{/* Settings lives in the account menu; the header only carries the
-               way back from it. */}}
-          {{if eq .Nav "settings"}}
-            <a href="/" class="btn btn-ghost btn-sm"><svg aria-hidden="true"><use href="#i-arrow-left"/></svg>Links</a>
-          {{end}}
-          <details class="menu-root" id="account-menu">
-            <summary class="menu-trigger" aria-label="Account" aria-haspopup="menu">
-              <span class="avatar" aria-hidden="true">{{initial .User.Username}}</span>
-              <span class="who">{{.User.Username}}</span>
-              <svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
-            </summary>
-            <div role="menu" class="menu">
-              <div class="menu-id">
-                <p class="name">{{.User.Username}}</p>
-                {{if .User.Email}}<p class="email" title="{{.User.Email}}">{{.User.Email}}</p>{{end}}
-                {{if .User.IsAdmin}}<span class="badge" data-tone="accent">Administrator</span>{{end}}
-              </div>
-              <div class="menu-sep"></div>
-              <a role="menuitem" class="menu-item" href="/settings"><svg aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
-              {{if .FooterLinks}}<a role="menuitem" class="menu-item" href="https://account.kaicorplabs.com/"><svg aria-hidden="true"><use href="#i-apps"/></svg>Your tools</a>{{end}}
-              {{if .AccountURL}}<a role="menuitem" class="menu-item" href="{{.AccountURL}}" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-external"/></svg>Your account</a>{{end}}
-              <a role="menuitem" class="menu-item" href="/auth/logout"><svg aria-hidden="true"><use href="#i-logout"/></svg>Sign out</a>
-            </div>
-          </details>
-        {{else}}
-          <a href="/auth/login" class="btn btn-ghost btn-sm"><svg aria-hidden="true"><use href="#i-login"/></svg>Sign in</a>
-        {{end}}
-        <button type="button" class="btn btn-ghost btn-icon theme-toggle" id="theme-toggle" aria-label="Switch theme" title="Switch theme">
-          <svg class="i-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-          <svg class="i-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-        </button>
-      </div>
-    </div>
-  </header>
+  {{template "suite-navigation" .}}
+  <script src="/static/kc/locale.js?v={{.AssetVersion}}"></script>
 
   <main id="main" class="pb-safe">
     {{template "content" .}}
@@ -216,4 +153,35 @@
   <p class="note-title"><svg aria-hidden="true"><use href="#i-alert"/></svg>{{.FlashError}}<button type="button" class="btn btn-ghost btn-icon-sm" data-dismiss aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-x"/></svg></button></p>
 </div>
 {{end}}
+{{end}}
+
+{{define "suite-actions"}}
+        {{if .User.Username}}
+          {{/* Settings lives in the account menu; the header only carries the
+               way back from it. */}}
+          {{if eq .Nav "settings"}}
+            <a href="/" class="top-action" aria-label="Links"><svg aria-hidden="true"><use href="#i-arrow-left"/></svg><span data-kn-text="links">Links</span></a>
+          {{end}}
+          <details class="menu-root" id="account-menu">
+            <summary class="menu-trigger" aria-label="Account" aria-haspopup="menu">
+              <span class="avatar" aria-hidden="true">{{initial .User.Username}}</span>
+              <span class="who">{{.User.Username}}</span>
+              <svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
+            </summary>
+            <div role="menu" class="menu">
+              <div class="menu-id">
+                <p class="name">{{.User.Username}}</p>
+                {{if .User.Email}}<p class="email" title="{{.User.Email}}">{{.User.Email}}</p>{{end}}
+                {{if .User.IsAdmin}}<span class="badge" data-tone="accent"><span data-kn-text="administrator">Administrator</span></span>{{end}}
+              </div>
+              <div class="menu-sep"></div>
+              <a role="menuitem" class="menu-item" href="/settings"><svg aria-hidden="true"><use href="#i-settings"/></svg><span data-kn-text="settings">Settings</span></a>
+              {{if .FooterLinks}}<a role="menuitem" class="menu-item" href="https://account.kaicorplabs.com/"><svg aria-hidden="true"><use href="#i-apps"/></svg><span data-kn-text="toolsLabel">Your tools</span></a>{{end}}
+              {{if .AccountURL}}<a role="menuitem" class="menu-item" href="{{.AccountURL}}" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-external"/></svg><span data-kn-text="myAccount">Your account</span></a>{{end}}
+              <a role="menuitem" class="menu-item" href="/auth/logout"><svg aria-hidden="true"><use href="#i-logout"/></svg><span data-kn-text="logoutLabel">Sign out</span></a>
+            </div>
+          </details>
+        {{else}}
+          <a href="/auth/login" class="kn-login" aria-label="Sign in"><svg aria-hidden="true"><use href="#i-login"/></svg><span data-kn-text="loginLabel">Sign in</span></a>
+        {{end}}
 {{end}}

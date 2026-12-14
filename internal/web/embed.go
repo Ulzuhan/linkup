@@ -45,7 +45,7 @@ func NewRenderer() (*Renderer, error) {
 	for _, page := range pages {
 		// The template is named after the layout so that Execute renders the
 		// layout, which is what pulls the page's "content" block in.
-		tmpl, err := template.New("layout.html").Funcs(funcs()).ParseFS(EmbeddedFS, "templates/layout.html", "templates/"+page)
+		tmpl, err := template.New("layout.html").Funcs(funcs()).ParseFS(EmbeddedFS, "templates/layout.html", "templates/navigation.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse template %s: %w", page, err)
 		}

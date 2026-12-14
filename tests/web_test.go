@@ -163,7 +163,8 @@ func TestSwitcherAndFooterListTripPanel(t *testing.T) {
 	defer done()
 	body := get(t, h, "/").Body.String()
 	for _, want := range []string{
-		`<a href="https://trippanel.kaicorplabs.com" class="kc-switcher-link"><span class="kc-switcher-meta"><span>TripPanel</span><span class="kc-switcher-desc">Group travel itineraries</span>`,
+		`<a href="https://trippanel.kaicorplabs.com" class="kc-switcher-link">`,
+		`<span>TripPanel</span><span class="kc-switcher-desc">Group travel</span>`,
 		`<a href="https://trippanel.kaicorplabs.com">TripPanel</a>`,
 	} {
 		if !strings.Contains(body, want) {

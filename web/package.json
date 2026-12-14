@@ -1,0 +1,20 @@
+{
+  "name": "linkup-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/main.tsx --bundle --minify --legal-comments=inline --target=es2022 --outfile=../internal/web/static/js/app.js",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

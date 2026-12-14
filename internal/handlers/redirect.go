@@ -13,6 +13,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// Local development serves plain HTTP. The QR and the clipboard must agree.
+func shortAddress(cfg *config.Config, domain, slug string) string {
+	if cfg.DevMode && domain == cfg.DefaultDomain {
+		switch (&url.URL{Host: domain}).Hostname() {
+		case "localhost", "127.0.0.1", "::1":
+			return "http://" + domain + "/" + slug
+		}
+	}
+	return "https://" + domain + "/" + slug
+}
+
 type RedirectHandler struct {
 	cfg          *config.Config
 	linkService  *services.LinkService
@@ -165,7 +176,12 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cleanURL, stripped, _ := services.CleanURL(link.OriginalURL, h.cfg.PublicHost)
+	originalClean, stripped, _ := services.CleanURL(link.OriginalURL, h.cfg.PublicHost)
+	if originalClean != link.TargetURL {
+		stripped = nil
+	}
+	// Edits change TargetURL while OriginalURL retains the first submission.
+	cleanURL := link.TargetURL
 	// La intención, no un parámetro suelto: QR-Forge abre el formulario con la
 	// URL y el título puestos y en modo estático. El contrato está en su README.
 	//
@@ -177,7 +193,7 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	if dominioQR == "" {
 		dominioQR = h.cfg.DefaultDomain
 	}
-	urlCorta := fmt.Sprintf("https://%s/%s", dominioQR, link.Slug)
+	urlCorta := shortAddress(h.cfg, dominioQR, link.Slug)
 
 	tituloQR := link.Title
 	if tituloQR == "" {
@@ -199,7 +215,7 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		IsExpired:      link.IsExpired(),
 		ExpiryReason:   link.ExpiryReason(),
 		QRForgeLink:    qrForgeLink,
-		BaseDomain:     h.cfg.DefaultDomain,
+		BaseDomain:     dominioQR,
 	}
 
 	w.WriteHeader(http.StatusOK)

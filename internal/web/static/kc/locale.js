@@ -1,5 +1,4 @@
-// Translate only the server-rendered header. Never navigate or replace the
-// document while a PIN, short-link preview or edit is in progress.
+// Share the selected language with React without discarding the draft.
 (() => {
   const bar = document.querySelector(".kn");
   if (!bar) return;
@@ -8,21 +7,19 @@
   try {
     if (!Object.hasOwn(labels,lang)) lang = localStorage.getItem("kc-lang");
   } catch { /* preferences are optional */ }
-  const hint=document.createElement("small");
-  bar.querySelector(".kn-languages .kn-pop").append(hint);
   function render(code) {
     if (!Object.hasOwn(labels,code)) code = "en";
     const t = labels[code];
     try { localStorage.setItem("kc-lang",code); } catch { /* memory only */ }
     bar.lang = code;
-    hint.textContent = code==="en" ? "" : t.fallback;
-    hint.hidden = code==="en";
+    document.documentElement.lang = code;
+    window.dispatchEvent(new Event("linkup:locale"));
     const set = (selector, value) => bar.querySelectorAll(selector).forEach(el=>el.setAttribute("aria-label",value));
     set(".kn-trigger, #kc-app-switcher",t.apps);
     set("[data-kn-close]",t.close);
     set(".kn-theme summary",t.appearance);
     set(".kn-languages summary",t.language+" · "+code.toUpperCase());
-    set(".menu-trigger",t.myAccount);
+    set(".menu-trigger",[bar.querySelector(".who")?.textContent,t.myAccount].filter(Boolean).join(" · "));
     set(".kn-login",t.loginLabel);
     set(".top-action",t.links);
     bar.querySelector(".kn-languages summary").firstChild.nodeValue = code.toUpperCase();

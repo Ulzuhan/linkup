@@ -83,7 +83,7 @@ func (h *APIHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
 	if link.Domain != "" {
 		domainHost = link.Domain
 	}
-	shortURL := "https://" + domainHost + "/" + link.Slug
+	shortURL := shortAddress(h.cfg, domainHost, link.Slug)
 
 	sendJSON(w, http.StatusCreated, map[string]interface{}{
 		"link":            link,
@@ -164,7 +164,7 @@ func (h *APIHandler) LinkQR(w http.ResponseWriter, r *http.Request) {
 	if dominio == "" {
 		dominio = h.cfg.DefaultDomain
 	}
-	contenido := fmt.Sprintf("https://%s/%s", dominio, link.Slug)
+	contenido := shortAddress(h.cfg, dominio, link.Slug)
 
 	// Privado y no público: es el destino de alguien, no un recurso estático.
 	w.Header().Set("Cache-Control", "private, max-age=3600")

@@ -15,3 +15,5 @@ Makefile
 docs/
 **/__pycache__/
 **/*.py[cod]
+
+web/node_modules/

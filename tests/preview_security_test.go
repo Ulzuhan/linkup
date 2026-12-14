@@ -60,3 +60,20 @@ func TestUnprotectedPreviewStillShowsDestination(t *testing.T) {
 		t.Fatal("public preview no longer works")
 	}
 }
+
+func TestPreviewAfterEditingDestination(t *testing.T) {
+	router, links, cleanup := setupPublicServerWithLinks(t)
+	defer cleanup()
+	link, _, err := links.Create(models.CreateLinkRequest{URL: "https://example.org/before", CustomSlug: "edited-preview"}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := "https://example.net/after?utm_source=test&keep=yes"
+	if _, err := links.Update(link.ID, models.UpdateLinkRequest{TargetURL: &next}, "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	page := get(t, router, "/preview/edited-preview")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "https://example.net/after?keep=yes") || strings.Contains(page.Body.String(), "example.org/before") {
+		t.Fatal("preview must show the current clean target")
+	}
+}

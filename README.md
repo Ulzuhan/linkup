@@ -99,8 +99,9 @@ full, including the reasons that do not hold.
 
 - **Backend:** Go 1.25 with `chi`, no CGO.
 - **Storage:** SQLite in WAL mode, pure-Go driver.
-- **Dashboard:** server-rendered templates embedded in the binary with
-  `embed.FS`. There is no separate frontend to deploy.
+- **Dashboard** uses React and TypeScript over the Go JSON API. The shared navigation,
+  templates, scripts and fonts ship in the Go binary through `embed.FS`.
+  See [the frontend build](docs/decisions/0002-react-dashboard.md) when editing the UI.
 - **Auth:** OpenID Connect, with everything resolved from the provider's
   discovery document — no provider-specific URL is written anywhere in the code,
   so switching providers is changing one variable. Sessions are AES-GCM sealed

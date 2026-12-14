@@ -62,7 +62,7 @@ func (r *Renderer) Render(w io.Writer, name string, data interface{}) error {
 	}
 	// Lo común no pisa lo que la página trae: si una quiere su propio valor,
 	// gana el suyo.
-	if mapa, ok := data.(map[string]interface{}); ok && len(r.comunes) > 0 {
+	if mapa, ok := data.(map[string]interface{}); ok && mapa != nil {
 		mezcla := make(map[string]interface{}, len(mapa)+len(r.comunes))
 		for k, v := range r.comunes {
 			mezcla[k] = v
@@ -70,6 +70,7 @@ func (r *Renderer) Render(w io.Writer, name string, data interface{}) error {
 		for k, v := range mapa {
 			mezcla[k] = v
 		}
+		mezcla["Screen"] = strings.TrimSuffix(name, ".html")
 		data = mezcla
 	}
 	return tmpl.Execute(w, data)

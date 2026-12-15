@@ -5,6 +5,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-15
+
+### Changed
+
+- Remember the selected language and theme when opening KaiCorp Account and
+  switching between hosted tools. Keep sign-in URLs and session handling
+  unchanged.
+
 ## [0.9.0] - 2026-12-14
 
 ### Changed

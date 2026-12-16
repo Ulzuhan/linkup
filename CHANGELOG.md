@@ -5,6 +5,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-16
+
+### Changed
+
+- Open the StatusDrop dashboard from the app switcher. Keep System status on
+  the public board for visitors and signed-in users in all four languages.
+
 ## [0.9.1] - 2026-12-15
 
 ### Changed

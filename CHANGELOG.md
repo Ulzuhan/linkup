@@ -5,6 +5,27 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-18
+
+### Fixed
+
+- Reserve each redirect and its A/B count in SQLite before returning the
+  destination. Concurrent requests, including PIN submissions, now respect
+  the remaining click budget.
+- Keep automatic previews from spending clicks or exposing target URLs for
+  recognised preview agents, declared prefetches and HEAD requests. Avoid
+  leaking protected destinations or aliases in manual previews and access
+  logs. Unmarked GET requests can still count as visits.
+
+### Changed
+
+- Preview cleaned URLs before saving, compress public assets and paginate the
+  HTML fallback. Update English, Spanish, French and German.
+- Ship the static server with its own readiness check while preserving UID
+  and GID 10001 and the existing SQLite store. For Compose upgrades remove
+  the old `wget` healthcheck override and inherit the image probe. See
+  [DEPLOYMENT.md](DEPLOYMENT.md#upgrading).
+
 ## [0.9.2] - 2026-12-16
 
 ### Changed

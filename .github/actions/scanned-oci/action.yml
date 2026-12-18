@@ -70,14 +70,8 @@ runs:
         cache-from: type=gha,scope=${{ inputs.arch }}
         cache-to: type=gha,mode=max,scope=${{ inputs.arch }}
         no-cache: ${{ startsWith(github.ref, 'refs/tags/') }}
-        # The runtime stage's apk upgrade depends on the day it runs, not on the
-        # repository: a cached layer ships the Alpine packages of the last time
-        # it was built and the scan below stops it with fixes already published
-        # (busybox 1.37.0-r32 and OpenSSL 3.5.10-r0, 2026-12-02). Only the build
-        # stages, keyed by lockfile and source, are reused. Tags already build
-        # everything without cache, and buildx refuses --no-cache together with
-        # --no-cache-filter: the filter applies only outside tags (PixelForge
-        # v0.8.2 failed to publish on it).
+        # Keep the final filesystem assembly uncached. Tags already disable
+        # all caching and buildx will not accept both flags at once.
         no-cache-filters: ${{ !startsWith(github.ref, 'refs/tags/') && 'runtime' || '' }}
     - name: Trivy before any registry write, unchanged blocking policy
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -113,7 +107,7 @@ runs:
           --baseline-contract "$(contracts "$LINKUP_ROLLBACK_IMAGE")" \
           --candidate-contract "$(contracts "$LINKUP_TEST_IMAGE")" \
           --baseline-source '${{ steps.rollback.outputs.source }}'
-    - name: Exact candidate and previous release, real keys and current SQLite image return
+    - name: Check runtime UID and health, real keys and current SQLite image return
       shell: bash
       run: |
         sudo python3 scripts/image-rehearsal.py --arch ${{ inputs.arch }} \
@@ -121,9 +115,6 @@ runs:
           --baseline-version '${{ steps.rollback.outputs.version }}' \
           --baseline-source '${{ steps.rollback.outputs.source }}' \
           --report "$RUNNER_TEMP/linkup-image-report.json"
-    - name: Default runtime identity is uid 10001
-      shell: bash
-      run: docker run --rm --entrypoint sh "$LINKUP_TEST_IMAGE" -c 'test "$(id -u)" = 10001'
     - name: Archive exact layout for byte-preserving transfer
       shell: bash
       run: |

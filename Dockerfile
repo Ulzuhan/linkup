@@ -26,26 +26,17 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
     -trimpath \
     -o /build/bin/linkup ./cmd/linkup
 
-# ==============================================================================
-# Production Runtime Stage (Hardened, Non-Root, Minimal)
-# ==============================================================================
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
+# Build a small filesystem for the static binary. Preserve volume ownership,
+# the named account and a writable temp directory without shipping a shell.
+RUN mkdir -p /rootfs/etc /rootfs/data /rootfs/home/linkup /rootfs/tmp && \
+    printf 'linkup:x:10001:10001:LinkUp:/home/linkup:/sbin/nologin\n' > /rootfs/etc/passwd && \
+    printf 'linkup:x:10001:\n' > /rootfs/etc/group && \
+    chown 10001:10001 /rootfs/data /rootfs/home/linkup && \
+    chmod 1777 /rootfs/tmp
 
-# The base image is pinned by digest for reproducibility, so a security fix
-# published after that digest was cut is not in it. Upgrading the packages
-# here picks the fix up at build time; the scan that follows every build is
-# what catches a base that has fallen behind. It only works if this layer is
-# not reused from cache, so the CI action always rebuilds the stage named
-# runtime (no-cache-filters: runtime). busybox 1.37.0-r32 and OpenSSL
-# 3.5.10-r0 reached the f59abe base this way.
-RUN apk --no-cache upgrade
+FROM scratch AS runtime
 
-# Create non-root system user and group (UID 10001)
-RUN addgroup -g 10001 -S linkup && \
-    adduser -u 10001 -S linkup -G linkup && \
-    mkdir -p /data && \
-    chown -R linkup:linkup /data
-
+COPY --from=builder /rootfs/ /
 # Import CA certs & timezone data from builder
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
@@ -64,6 +55,6 @@ ENV LINKUP_PORT=3464 \
     LINKUP_DB_PATH=/data/linkup.db
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3464/healthz"]
+  CMD ["/usr/local/bin/linkup", "--healthcheck"]
 
 ENTRYPOINT ["/usr/local/bin/linkup"]

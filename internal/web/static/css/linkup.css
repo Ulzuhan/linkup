@@ -49,6 +49,14 @@
 #main {
   padding: 0;
 }
+/* Reserve the first screen while React mounts. Otherwise the entire footer
+   appears in the viewport and jumps out of it when the composer arrives. */
+@media (scripting: enabled) {
+  #main[data-screen="dashboard"]:has(> noscript:only-child) {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+}
 .lu {
   font-size: 14px;
   line-height: 1.5;
@@ -476,6 +484,21 @@
   border: 1px solid var(--lu-edge);
   border-radius: 12px;
   padding: 11px 14px 14px;
+}
+.lu-retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.lu-retention span {
+  flex: 1 1 210px;
+}
+.lu-retention button {
+  min-height: 40px;
+  color: var(--lu-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .lu-clean code {
   display: block;

@@ -1,10 +1,10 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/Ulzuhan/linkup/internal/config"
 	"github.com/Ulzuhan/linkup/internal/models"
@@ -76,67 +76,19 @@ func (h *RedirectHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Extract domain from Host header
-	host := strings.ToLower(r.Host)
-	host = strings.Split(host, ":")[0] // strip port
-	domain := ""
-	if host != "localhost" && host != "127.0.0.1" && host != h.cfg.PublicHost && host != h.cfg.DefaultDomain {
-		domain = host
-	}
-
-	link, err := h.linkService.Resolve(domain, slug)
-
-	// Resolve hands the link back TOGETHER WITH an error when it exists but
-	// has ended (expired, paused, or click budget spent), so the link has to
-	// be looked at before the error is: an ended link is a 410 with its
-	// reason, and only a link that never existed is a 404.
-	if link != nil && link.IsExpired() {
-		w.WriteHeader(http.StatusGone)
-		_ = h.renderer.Render(w, "error.html", map[string]interface{}{
-			"User":       h.cabecera(r),
-			"Title":      "Link Expired",
-			"Heading":    "410 - Link Expired",
-			"Message":    link.ExpiryReason(),
-			"StatusCode": 410,
-			"QRForgeURL": h.cfg.QRForgeURL,
-		})
-		return
-	}
-
-	if err != nil || link == nil {
-		w.WriteHeader(http.StatusNotFound)
-		_ = h.renderer.Render(w, "error.html", map[string]interface{}{
-			"User":       h.cabecera(r),
-			"Title":      "Link Not Found",
-			"Heading":    "404 - Link Not Found",
-			"Message":    "The shortened link you requested does not exist or has been removed.",
-			"StatusCode": 404,
-			"QRForgeURL": h.cfg.QRForgeURL,
-		})
-		return
-	}
-
-	// Check PIN protection
-	if link.HasPIN {
+	domain := extractDomain(r.Host, h.cfg.PublicHost, h.cfg.DefaultDomain)
+	link, target, err := h.linkService.Open(r.Context(), domain, slug, nil, func(link *models.Link) (string, string) {
+		return h.routerEngine.ResolveDestination(r, link)
+	})
+	if errors.Is(err, services.ErrPINRequired) {
 		http.Redirect(w, r, "/pin/"+slug, http.StatusSeeOther)
 		return
 	}
-
-	// Evaluate Smart Conditional Routing (Device / Locale / A-B Testing)
-	resolvedURL, variantName := h.routerEngine.ResolveDestination(r, link)
-
-	// Record click asynchronously without visitor profiling
-	h.linkService.RecordClick(link.ID, link.Domain, slug, variantName)
-
-	redirectCode := link.RedirectType
-	if redirectCode != 301 && redirectCode != 302 {
-		redirectCode = 302
+	if err != nil {
+		linkError(w, h.renderer, h.cabecera(r), h.cfg.QRForgeURL, link, err)
+		return
 	}
-
-	// Set privacy-protecting headers
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Cache-Control", "private, no-cache, no-store, must-revalidate")
-	http.Redirect(w, r, resolvedURL, redirectCode)
+	redirectTarget(w, r, target, link.RedirectType)
 }
 
 // Preview handles GET /preview/:slug
@@ -147,41 +99,34 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	host := strings.ToLower(r.Host)
-	host = strings.Split(host, ":")[0]
-	domain := ""
-	if host != "localhost" && host != "127.0.0.1" && host != h.cfg.PublicHost && host != h.cfg.DefaultDomain {
-		domain = host
-	}
-
-	link, err := h.linkService.GetBySlugRaw(domain, slug)
-	if err != nil || link == nil {
-		w.WriteHeader(http.StatusNotFound)
-		_ = h.renderer.Render(w, "error.html", map[string]interface{}{
-			"User":       h.cabecera(r),
-			"Title":      "Link Not Found",
-			"Heading":    "404 - Link Not Found",
-			"Message":    "The preview link you requested does not exist.",
-			"StatusCode": 404,
-			"QRForgeURL": h.cfg.QRForgeURL,
-		})
+	domain := extractDomain(r.Host, h.cfg.PublicHost, h.cfg.DefaultDomain)
+	link, err := h.linkService.Resolve(domain, slug)
+	if err != nil {
+		linkError(w, h.renderer, h.cabecera(r), h.cfg.QRForgeURL, link, err)
 		return
 	}
 
 	// The destination is the protected capability. Showing it in a public
 	// preview would bypass the PIN just as surely as redirecting to it.
 	if link.HasPIN {
-		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, "/pin/"+slug, http.StatusSeeOther)
 		return
 	}
 
-	originalClean, stripped, _ := services.CleanURL(link.OriginalURL, h.cfg.PublicHost)
-	if originalClean != link.TargetURL {
-		stripped = nil
-	}
-	// Edits change TargetURL while OriginalURL retains the first submission.
+	var stripped []string
 	cleanURL := link.TargetURL
+	limited := link.MaxClicks != nil && *link.MaxClicks > 0
+	if limited {
+		// Showing a full, copyable URL would bypass the click budget.
+		// Omit credentials, path, query and fragment even from the HTML.
+		cleanURL = ""
+		if parsed, parseErr := url.Parse(link.TargetURL); parseErr == nil {
+			cleanURL = parsed.Host
+		}
+	} else if original, removed, _ := services.CleanURL(link.OriginalURL, h.cfg.PublicHost); original == link.TargetURL {
+		// Edits change TargetURL while OriginalURL retains the first submission.
+		stripped = removed
+	}
 	// La intención, no un parámetro suelto: QR-Forge abre el formulario con la
 	// URL y el título puestos y en modo estático. El contrato está en su README.
 	//
@@ -196,7 +141,7 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	urlCorta := shortAddress(h.cfg, dominioQR, link.Slug)
 
 	tituloQR := link.Title
-	if tituloQR == "" {
+	if tituloQR == "" || limited {
 		tituloQR = link.Slug
 	}
 	qrForgeLink := fmt.Sprintf("%s/new?url=%s&title=%s&from=linkup",
@@ -208,9 +153,7 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	data := models.PublicPreviewData{
 		Slug:           link.Slug,
 		CleanURL:       cleanURL,
-		OriginalURL:    link.OriginalURL,
 		StrippedParams: stripped,
-		Title:          link.Title,
 		HasPIN:         link.HasPIN,
 		IsExpired:      link.IsExpired(),
 		ExpiryReason:   link.ExpiryReason(),
@@ -218,14 +161,14 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		BaseDomain:     dominioQR,
 	}
 
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = h.renderer.Render(w, "preview.html", map[string]interface{}{
 		"Title":          "Safe Preview - " + link.Slug,
 		"Slug":           data.Slug,
 		"CleanURL":       data.CleanURL,
-		"OriginalURL":    data.OriginalURL,
+		"Limited":        limited,
 		"StrippedParams": data.StrippedParams,
-		"TitleText":      data.Title,
 		"HasPIN":         data.HasPIN,
 		"IsExpired":      data.IsExpired,
 		"ExpiryReason":   data.ExpiryReason,

@@ -53,13 +53,9 @@ func (c *LinkCache) Get(domain, slug string) (*models.Link, bool) {
 	key := FormatCacheKey(domain, slug)
 	elem, found := c.items[key]
 	if !found {
-		// Fallback check for root domain
-		if domain != "" {
-			elem, found = c.items[slug]
-		}
-		if !found {
-			return nil, false
-		}
+		// A cached root alias says nothing about a custom domain that
+		// was evicted or has not yet been loaded after a restart.
+		return nil, false
 	}
 
 	entry := elem.Value.(*cacheEntry)
@@ -115,10 +111,6 @@ func (c *LinkCache) Delete(domain, slug string) {
 
 	key := FormatCacheKey(domain, slug)
 	if elem, found := c.items[key]; found {
-		c.removeElement(elem)
-	}
-	// Also delete bare slug if present
-	if elem, found := c.items[slug]; found {
 		c.removeElement(elem)
 	}
 }

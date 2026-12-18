@@ -2,10 +2,16 @@ package tests
 
 import (
 	"encoding/json"
+	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/Ulzuhan/linkup/internal/models"
 )
 
 // A JSON request against the dev-mode server, which signs every request in
@@ -152,5 +158,87 @@ func TestDashboardShowsManagementControls(t *testing.T) {
 	}
 	if strings.Contains(one, `style="`) {
 		t.Errorf("inline style crept back in")
+	}
+}
+
+// Browsers with scripts enabled request the collection separately. Window the
+// HTML copy after filtering, leaving all entries reachable without JavaScript.
+func TestDashboardFallbackPages(t *testing.T) {
+	h, links, _, done := setupTestServer(t)
+	defer done()
+	folder := mustCreateFolder(t, h, "Studio")
+	tag := "A+B & design"
+	for i := 0; i < 55; i++ {
+		req := models.CreateLinkRequest{URL: "https://example.org/p", CustomSlug: fmt.Sprintf("sample-%02d", i), FolderID: &folder, Tags: []string{tag}}
+		if i == 53 {
+			req.Tags = nil
+		}
+		if i == 54 {
+			req.FolderID = nil
+		}
+		if _, _, err := links.Create(req, "dev-user-id"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := "/?folder=" + folder + "&tag=" + url.QueryEscape(tag) + "&lang=es&success=old&extra=omit"
+	path := first
+	seen := map[string]bool{}
+	names := regexp.MustCompile(`class="fc-name mono" href="/([^"]+)"`)
+	for page, want := range []int{25, 25, 3} {
+		body := get(t, h, path).Body.String()
+		entries := names.FindAllStringSubmatch(body, -1)
+		if len(entries) != want || !strings.Contains(body, `data-total="53"`) {
+			t.Fatalf("page %d got %d links, want %d of 53", page+1, len(entries), want)
+		}
+		for _, entry := range entries {
+			slug := entry[1]
+			if seen[slug] || slug == "sample-53" || slug == "sample-54" {
+				t.Fatalf("duplicate or unfiltered %s", slug)
+			}
+			seen[slug] = true
+		}
+		if !strings.Contains(body, `aria-label="Páginas de enlaces"`) {
+			t.Error("missing localized navigation")
+		}
+		for rel, idx := range map[string]int{"next": page + 2, "prev": page} {
+			match := regexp.MustCompile(`rel="` + rel + `" href="([^"]+)"`).FindStringSubmatch(body)
+			if idx < 1 || idx > 3 {
+				if match != nil {
+					t.Errorf("unexpected %s on page %d", rel, page+1)
+				}
+				continue
+			}
+			if match == nil {
+				t.Fatalf("page %d missing %s", page+1, rel)
+			}
+			u, err := url.Parse(html.UnescapeString(match[1]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			if u.IsAbs() || u.Path != "/" || u.Fragment != "links" || len(q) != 4 || q.Get("tag") != tag || q.Get("folder") != folder || q.Get("page") != fmt.Sprint(idx) || q.Get("lang") != "es" {
+				t.Fatalf("wrong pagination link %s", u)
+			}
+			if rel == "next" {
+				path = u.RequestURI()
+			}
+		}
+	}
+	if len(seen) != 53 {
+		t.Fatalf("missing links: %d", len(seen))
+	}
+	for param, want := range map[string]string{"-5": "1 / 3", "no": "1 / 3", "99999": "3 / 3", "98765432101234567890": "1 / 3"} {
+		if !strings.Contains(get(t, h, first+"&page="+param).Body.String(), want) {
+			t.Errorf("page %s should yield %s", param, want)
+		}
+	}
+	for lang, want := range map[string]string{"en": "Next", "fr": "Suivante", "de": "Weiter", "es": "Siguiente"} {
+		if !strings.Contains(get(t, h, "/?lang="+lang).Body.String(), want+" →") {
+			t.Errorf("missing %s", lang)
+		}
+	}
+	_, out := jsonReq(t, h, "GET", "/api/links", "")
+	if out["total"] != float64(55) {
+		t.Error("the API must still cover the full workspace")
 	}
 }

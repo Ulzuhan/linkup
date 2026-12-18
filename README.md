@@ -17,17 +17,16 @@ learn. LinkUp keeps the convenience and drops the rest.
 
 Vague promises are worthless, so here is the exact shape of it:
 
-- **A visitor's IP address is never read.** Not logged, not hashed, not counted.
-  There is no `RemoteAddr` in the codebase.
-- **The User-Agent is inspected in flight** when a link has device-specific
-  destinations, and **never stored**. If you find it persisted anywhere, that is
-  a bug and [a security report](SECURITY.md).
-- **No cookies for visitors.** A cookie is only ever set for someone signing in
-  to the dashboard.
-- **Counters are aggregate**: total clicks and the timestamp of the last one.
-  Nothing that can reconstruct who went where.
-- **Tracking parameters are stripped** from destinations — and this is the part
-  that takes care:
+- **Redirect counters** store a total per link, totals per A/B variant and
+  the last click time. LinkUp does not store visitor IP addresses, referrers
+  or User-Agent strings. HTTP access logs use route patterns instead of aliases.
+- **Request headers** can identify a preview and select a language or device
+  destination in memory. A redirect does not need a tracking cookie. The UI
+  can remember language and theme preferences. Dashboard sign-in uses cookies.
+- **Destination cleaning** removes known tracking parameters from the URL
+  used for redirection. The submitted main URL is retained for link management.
+  Treat the database, exports, configured webhook recipients and backups
+  accordingly. A reverse proxy and the destination have independent policies.
 
 ```
 in   https://example.com/article?utm_source=newsletter&utm_medium=email&id=7
@@ -53,8 +52,9 @@ promise above worthless, so there isn't one.
 - **PIN-protected links**, bcrypt-hashed, with an attempt budget per link.
 - **Conditional routing** by device or locale, and A/B splitting.
 - **Multiple domains** from one instance.
-- **Destination preview** at `/preview/<slug>`: see where it goes, and what was
-  stripped, before going.
+- **Destination preview** at `/preview/<slug>`. A live, open link shows the
+  main target. A click-limited link shows the host only. A PIN still gates
+  access and an ended link hides the destination.
 - **Bulk import and export** as CSV.
 - **Signed webhooks** (HMAC-SHA256) on link events.
 - **REST API** with hashed API keys.
@@ -63,6 +63,20 @@ promise above worthless, so there isn't one.
   [QR-Forge](https://github.com/Ulzuhan/qr-forge) instance with its form already
   filled in.
 
+## What counts as a click
+
+LinkUp confirms a redirect in SQLite before releasing the destination. When
+one use remains, one simultaneous request can take it. A click records this
+decision even if the visitor disconnects or the destination fails to load.
+
+HEAD, explicit previews, recognised link cards and declared prefetches do not
+spend a click. A client that sends an ordinary GET with no distinguishing
+signal can still use a click. A click limit controls access through LinkUp.
+Anyone who receives the final URL can copy it.
+
+See [ADR 0003](docs/decisions/0003-admitting-redirects.md) for the PIN form,
+automatic preview policy and single-writer assumption.
+
 ## How fast, measured rather than claimed
 
 ```
@@ -70,8 +84,9 @@ goos: linux · goarch: amd64 · cpu: Intel(R) N150
 BenchmarkLRUResolution-4    5390128    232.9 ns/op    320 B/op    1 allocs/op
 ```
 
-A warm resolution costs about 230 ns and one allocation. Reproduce it with
-`make bench`.
+This historical benchmark measures a warm cache lookup only. The HTTP
+response also includes routing and the SQLite write. Run `make bench` to
+measure the lookup on your machine.
 
 **And the honest footnote:** against a network round trip of 20–100 ms, that
 number is noise. Nobody perceives it. Go was chosen for footprint — the
@@ -84,17 +99,17 @@ full, including the reasons that do not hold.
 ## Architecture
 
 ```
-   GET /roadmap
-        │
-        ▼
-  ┌───────────┐  hit   ┌──────────────┐
-  │ LRU cache │───────▶│ 301/302 out  │
-  └─────┬─────┘        └──────────────┘
-        │ miss
-        ▼
-  ┌──────────────┐     ┌──────────────┐
-  │ SQLite (WAL) │────▶│ warm the LRU │
-  └──────────────┘     └──────────────┘
+GET /roadmap
+    │
+    ├── recognised preview or prefetch ──▶ generic 200 or empty 204
+    │
+    ▼
+exact LRU lookup ── miss ──▶ SQLite lookup
+    │                             │
+    ◀─────────────────────────────┘
+    │
+    ▼
+check access and choose route ──▶ conditional SQLite write ──▶ 301/302
 ```
 
 - **Backend:** Go 1.25 with `chi`, no CGO.

@@ -101,3 +101,56 @@ func computeTestHMAC(message []byte, secret string) string {
 	mac.Write(message)
 	return strings.ToLower(hex.EncodeToString(mac.Sum(nil)))
 }
+
+func TestClickLimitDispatchesOnlyAtTheBoundary(t *testing.T) {
+	db, cache, _, cleanup := setupTestDB(t)
+	defer cleanup()
+	events := make(chan string, 32)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		events <- r.Header.Get("X-LinkUp-Event")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer receiver.Close()
+	hooks := services.NewWebhookService(db)
+	hooks.AllowReservedTargetsForTesting()
+	if _, err := hooks.Create(models.CreateWebhookRequest{
+		URL: receiver.URL, Secret: "only-for-a-local-test-fixture", Events: []string{"link.self_destructed"},
+	}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	svc := services.NewLinkService(db, cache, hooks, "link.example")
+	one := 1
+	link, _, err := svc.Create(models.CreateLinkRequest{CustomSlug: "one-event", URL: "https://site.example/one", MaxClicks: &one}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 16)
+	for range cap(done) {
+		go func() {
+			_, _, err := svc.Open(t.Context(), "", link.Slug, nil, nil)
+			done <- err
+		}()
+	}
+	var accepted int
+	for range cap(done) {
+		if <-done == nil {
+			accepted++
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("accepted %d visits", accepted)
+	}
+	select {
+	case event := <-events:
+		if event != "link.self_destructed" {
+			t.Fatalf("unexpected event %s", event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing final event")
+	}
+	select {
+	case <-events:
+		t.Fatal("duplicate final event")
+	case <-time.After(120 * time.Millisecond):
+	}
+}

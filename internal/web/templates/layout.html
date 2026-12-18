@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{if .Title}}{{.Title}} · {{end}}LinkUp</title>
-  <meta name="description" content="Short links that strip the tracking parameters and keep the ones the page needs. No visitor address, User-Agent or referrer is ever stored.">
+  <meta name="description" content="Shorten links, remove known tracking parameters and count redirects. LinkUp records totals without visitor profiles.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/static/fonts/spacegrotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/kc/spacegrotesk-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/app.css?v={{.AssetVersion}}">
   {{/* Resolves the theme before the first paint; see the file for the contract
        it shares with the rest of the family. */}}
@@ -97,7 +97,7 @@
     {{if .Slug}}data-slug="{{.Slug}}"{{end}}
     {{if eq .Screen "pin"}}data-error="{{.Error}}"{{end}}
     {{if eq .Screen "error"}}data-code="{{.StatusCode}}" data-reason="{{.Message}}"{{end}}
-    {{if eq .Screen "preview"}}data-destination="{{.CleanURL}}" data-stripped="{{join ", " .StrippedParams}}"
+    {{if eq .Screen "preview"}}data-destination="{{.CleanURL}}" data-limited="{{.Limited}}" data-stripped="{{join ", " .StrippedParams}}"
       data-expired="{{.IsExpired}}" data-reason="{{.ExpiryReason}}" data-qr="{{.QRForgeLink}}" data-base="{{.BaseDomain}}"{{end}}>
     <noscript>{{template "content" .}}</noscript>
   </main>

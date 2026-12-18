@@ -4,15 +4,15 @@
     <div class="drops" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="container land-hero-grid">
       <div class="land-copy rise">
-        <span class="eyebrow">Self-hosted · 0 visitors identified</span>
+        <span class="eyebrow">Self-hosted · Aggregate counts</span>
         <h1 class="land-h1">A short link that <span class="ember-text">does not watch</span> who clicks it.</h1>
-        <p class="land-lede">Most shorteners are surveillance with a convenience feature attached. This one keeps the convenience: it strips the tracking parameters from your destination, leaves the ones the page needs, and never reads the address of the person who clicked.</p>
+        <p class="land-lede">Remove known tracking parameters, choose an alias and count redirects without profiling visitors.</p>
         <div class="land-cta" data-session-cta>
           {{if .EnrollURL}}<a href="{{.EnrollURL}}" class="btn btn-primary btn-lg" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-user-plus"/></svg>Request an account</a>{{end}}
           <a href="/auth/login" class="btn {{if .EnrollURL}}btn-outline{{else}}btn-primary{{end}} btn-lg"><svg aria-hidden="true"><use href="#i-login"/></svg>Sign in</a>
         </div>
         <div class="land-fine" data-session-fine>
-          <span>Got a short link instead? Open it. Nothing about you is read on the way through.</span>
+          <span>Redirects use request headers to detect previews and apply device or language rules.</span>
           <span><a href="https://github.com/Ulzuhan/linkup" target="_blank" rel="noopener">Source on GitHub</a> · one static binary, run your own.</span>
         </div>
       </div>
@@ -59,7 +59,7 @@
         <li class="card step">
           <span class="step-n">1</span>
           <h3>Paste the link</h3>
-          <p>Any URL. The tracking parameters are struck out as you type, so you see what will be stored before it is.</p>
+          <p>Preview the cleaned destination before you save. LinkUp keeps the submitted address with the link.</p>
         </li>
         <li class="card step">
           <span class="step-n">2</span>
@@ -69,7 +69,7 @@
         <li class="card step">
           <span class="step-n">3</span>
           <h3>Share it</h3>
-          <p>Copy it, or show a QR code drawn right here. Whoever clicks is counted, never identified: no address, no cookie, no fingerprint.</p>
+          <p>Copy the link or use its QR code. LinkUp counts redirects and skips recognised previews.</p>
         </li>
       </ol>
     </div>
@@ -79,33 +79,33 @@
     <div class="container">
       <div class="land-section-head">
         <span class="eyebrow">What “privacy-first” means here, precisely</span>
-        <h2>Everything a shortener is for, and nothing that needs to know who you are</h2>
+        <h2>How LinkUp handles your links</h2>
       </div>
       <ul class="features">
         <li class="card feature">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-scissors"/></svg></span>
           <h3>Strips the tracking, keeps the link working</h3>
-          <p>Removing query parameters is easy. Removing only the ones that track you, and leaving the ones the page needs, is the whole job. <code>utm_*</code>, <code>fbclid</code>, <code>gclid</code> go; <code>id=7</code> stays.</p>
+          <p>LinkUp removes known tracking parameters like <code>utm_source</code> and <code>fbclid</code> while keeping page parameters such as <code>id=7</code>.</p>
         </li>
         <li class="card feature" data-tone="ember">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-eye-off"/></svg></span>
-          <h3>A visitor's address is never read</h3>
-          <p>Not logged, not hashed, not counted. Counters are aggregate: total clicks and when the last one happened. Nothing that reconstructs who went where.</p>
+          <h3>Click totals without visitor profiles</h3>
+          <p>LinkUp records totals per link and variant and the time of the last click. It uses no visitor identifiers.</p>
         </li>
         <li class="card feature">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-split"/></svg></span>
-          <h3>Routes by device, not by person</h3>
-          <p>One link, an App Store target for iOS and a Play Store target for Android, or an A/B split. The User-Agent is read in flight to decide, and never stored.</p>
+          <h3>Route by language or device</h3>
+          <p>One link, an App Store target for iOS and a Play Store target for Android, or an A/B split. LinkUp reads the User-Agent to recognise previews and choose device rules. It does not store the header.</p>
         </li>
         <li class="card feature">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-flame"/></svg></span>
           <h3>Links that end themselves</h3>
-          <p>A PIN in front, an expiry date, or a click budget after which the link self-destructs. Unlock attempts are limited per link, not per visitor, because there is no visitor to limit.</p>
+          <p>Add a PIN, an expiry date or a click limit. Attempts to enter a PIN are limited per link. Unmarked automated visits can still use a click.</p>
         </li>
         <li class="card feature" data-tone="ember">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-globe"/></svg></span>
           <h3>Your own domains</h3>
-          <p>Point a domain you own at it and short links come out under your name. Several at once, if you keep projects apart. No cookies for visitors on any of them.</p>
+          <p>Point a domain you own at it and short links come out under your name. Several at once, if you keep projects apart. Redirects need no tracking cookies.</p>
         </li>
         <li class="card feature">
           <span class="feature-icon"><svg aria-hidden="true"><use href="#i-terminal"/></svg></span>

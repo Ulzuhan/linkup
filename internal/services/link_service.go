@@ -1,13 +1,16 @@
 package services
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +21,11 @@ import (
 )
 
 var (
-	slugRegex     = regexp.MustCompile(`^[a-zA-Z0-9_-]{2,64}$`)
-	reservedSlugs = map[string]bool{
+	ErrLinkNotFound = errors.New("link not found")
+	ErrLinkEnded    = errors.New("link has expired or reached click limit")
+	ErrPINRequired  = errors.New("link requires a valid PIN")
+	slugRegex       = regexp.MustCompile(`^[a-zA-Z0-9_-]{2,64}$`)
+	reservedSlugs   = map[string]bool{
 		"api":         true,
 		"auth":        true,
 		"preview":     true,
@@ -60,8 +66,6 @@ func NewLinkService(db *database.DB, cache *LinkCache, webhooks *WebhookService,
 
 // Create creates a new shortened link with cleaned target URL and smart routing
 func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*models.Link, []string, error) {
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
 	// 1. Clean and sanitize URL
 	cleanTarget, strippedParams, err := CleanURL(req.URL, s.ownHost)
 	if err != nil {
@@ -88,20 +92,31 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		}
 	}
 
-	// Sanitize A/B variants
-	var sanitizedVariants []models.ABVariant
-	for _, v := range req.ABVariants {
-		if strings.TrimSpace(v.TargetURL) != "" {
-			c, _, err := CleanURL(v.TargetURL, s.ownHost)
-			if err == nil {
-				v.TargetURL = c
-				sanitizedVariants = append(sanitizedVariants, v)
-			}
-		}
+	routes, err := s.cleanLocales(req.LocaleRouting)
+	if err != nil {
+		return nil, nil, err
+	}
+	variants, err := s.cleanVariants(req.ABVariants, nil)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	domain := strings.ToLower(strings.TrimSpace(req.Domain))
 
+	// bcrypt must not hold up unrelated redirects while a link is created.
+	var pinHash string
+	hasPIN := false
+	if strings.TrimSpace(req.PIN) != "" {
+		h, err := HashPIN(strings.TrimSpace(req.PIN))
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to hash PIN: %w", err)
+		}
+		pinHash = h
+		hasPIN = true
+	}
+
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
 	// 4. Determine slug
 	slug := strings.TrimSpace(req.CustomSlug)
 	if slug != "" {
@@ -121,19 +136,7 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		slug = generatedSlug
 	}
 
-	// 5. Handle PIN
-	var pinHash string
-	hasPIN := false
-	if strings.TrimSpace(req.PIN) != "" {
-		h, err := HashPIN(strings.TrimSpace(req.PIN))
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to hash PIN: %w", err)
-		}
-		pinHash = h
-		hasPIN = true
-	}
-
-	// 6. Expiration & Click Budget
+	// 5. Expiration & Click Budget
 	var expiresAt *int64
 	if req.ExpiresAt != nil && *req.ExpiresAt > 0 {
 		expiresAt = req.ExpiresAt
@@ -153,8 +156,8 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 	}
 
 	tagsJSON, _ := json.Marshal(req.Tags)
-	localeJSON, _ := json.Marshal(req.LocaleRouting)
-	variantsJSON, _ := json.Marshal(sanitizedVariants)
+	localeJSON, _ := json.Marshal(routes)
+	variantsJSON, _ := json.Marshal(variants)
 
 	now := time.Now().Unix()
 	link := &models.Link{
@@ -176,8 +179,8 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		IsActive:      true,
 		IOSURL:        cleanIOS,
 		AndroidURL:    cleanAndroid,
-		LocaleRouting: req.LocaleRouting,
-		ABVariants:    sanitizedVariants,
+		LocaleRouting: routes,
+		ABVariants:    variants,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
@@ -208,72 +211,103 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 	return link, strippedParams, nil
 }
 
-// Resolve retrieves and validates a link by domain and slug
+// Resolve is a read-only check. Only Open authorizes a redirect.
 func (s *LinkService) Resolve(domain, slug string) (*models.Link, error) {
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
-	// Try cache first
-	if cached, ok := s.cache.Get(domain, slug); ok {
-		if cached.IsExpired() {
-			s.cache.Delete(domain, slug)
-			return cached, fmt.Errorf("link has expired or reached click limit")
-		}
-		return cached, nil
-	}
+	return s.resolveLocked(domain, slug)
+}
 
-	// Database query
-	link, err := s.GetBySlugRaw(domain, slug)
-	if err != nil {
-		// Fallback check root domain if queried with specific domain
-		if domain != "" {
-			link, err = s.GetBySlugRaw("", slug)
-		}
+func (s *LinkService) resolveLocked(domain, slug string) (*models.Link, error) {
+	link, ok := s.cache.Get(domain, slug)
+	if !ok {
+		// GetBySlugRaw checks the exact domain before falling back to the root.
+		var err error
+		link, err = s.GetBySlugRaw(domain, slug)
 		if err != nil {
 			return nil, err
 		}
+		s.cache.Set(link.Domain, link.Slug, link)
 	}
-
 	if link.IsExpired() {
-		return link, fmt.Errorf("link has expired or reached click limit")
+		return link, ErrLinkEnded
 	}
-
-	s.cache.Set(link.Domain, link.Slug, link)
 	return link, nil
 }
 
-// RecordClick increments click counter and records variant hits asynchronously
-func (s *LinkService) RecordClick(linkID, domain, slug, variantName string) {
-	go func() {
-		s.stateMu.Lock()
-		defer s.stateMu.Unlock()
-		now := time.Now().Unix()
-		query := `UPDATE links SET click_count = click_count + 1, last_clicked_at = ? WHERE id = ?`
-		_, _ = s.db.Exec(query, now, linkID)
-
-		updated, err := s.GetByID(linkID)
-		if err == nil && updated != nil {
-			// If variant clicked, increment its count
-			if variantName != "" && len(updated.ABVariants) > 0 {
-				for i := range updated.ABVariants {
-					if updated.ABVariants[i].Name == variantName {
-						updated.ABVariants[i].ClickCount++
-						break
-					}
-				}
-				vJSON, _ := json.Marshal(updated.ABVariants)
-				_, _ = s.db.Exec(`UPDATE links SET ab_variants = ? WHERE id = ?`, string(vJSON), linkID)
-			}
-
-			if updated.IsExpired() {
-				s.cache.Delete(domain, slug)
-				if s.webhooks != nil {
-					s.webhooks.Dispatch("link.self_destructed", updated, updated.CreatedBy)
-				}
-			} else {
-				s.cache.Set(domain, slug, updated)
-			}
+// Open accounts for one redirect before its Location can be sent. The same
+// lock orders edits, deletes, routing and cache publication. A PIN comparison
+// happens outside the lock, so its proof must still match this exact link.
+func (s *LinkService) Open(ctx context.Context, domain, slug string, verified *models.Link, route func(*models.Link) (string, string)) (*models.Link, string, error) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	link, err := s.resolveLocked(domain, slug)
+	if err != nil {
+		return link, "", err
+	}
+	if link.HasPIN || verified != nil {
+		if verified == nil || !link.HasPIN || link.ID != verified.ID || link.PinHash != verified.PinHash {
+			return nil, "", ErrPINRequired
 		}
-	}()
+	}
+
+	target, variant := link.TargetURL, ""
+	if !link.HasPIN && route != nil {
+		target, variant = route(link)
+	}
+
+	// The counter, timestamp and optional A/B result commit in one write.
+	// Recheck the time *in* SQLite, including time spent waiting for a writer.
+	const guard = ` WHERE id = ? AND click_count = ? AND is_active = 1
+        AND (expires_at IS NULL OR expires_at <= 0 OR expires_at > unixepoch())
+        AND (max_clicks IS NULL OR max_clicks <= 0 OR click_count < max_clicks)`
+	const update = `UPDATE links SET click_count = click_count + 1, last_clicked_at = ?`
+	now := time.Now().Unix()
+	query := update + guard
+	args := []any{now, link.ID, link.ClickCount}
+	if !link.HasPIN && len(link.ABVariants) > 0 {
+		// The cache and an in-flight webhook may still reference the old slice.
+		for i, v := range link.ABVariants {
+			if v.Name != variant || v.TargetURL != target {
+				continue
+			}
+			link.ABVariants = slices.Clone(link.ABVariants)
+			link.ABVariants[i].ClickCount++
+			variants, err := json.Marshal(link.ABVariants)
+			if err != nil {
+				return nil, "", err
+			}
+			query = update + ", ab_variants = ?" + guard
+			args = []any{now, string(variants), link.ID, link.ClickCount}
+			break
+		}
+	}
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		s.cache.Delete(link.Domain, slug)
+		return nil, "", err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n != 1 {
+		s.cache.Delete(link.Domain, slug)
+		if err != nil {
+			return nil, "", err
+		}
+		if current, lookupErr := s.resolveLocked(domain, slug); lookupErr != nil {
+			return current, "", lookupErr
+		}
+		return nil, "", errors.New("link changed while recording click")
+	}
+	link.ClickCount++
+	link.LastClickedAt = &now
+	s.cache.Set(link.Domain, slug, link)
+	if link.MaxClicks != nil && *link.MaxClicks > 0 && link.ClickCount == *link.MaxClicks && s.webhooks != nil {
+		s.webhooks.Dispatch("link.self_destructed", link, link.CreatedBy)
+	}
+	return link, target, nil
 }
 
 func (s *LinkService) GetBySlugExact(domain, slug string) (*models.Link, error) {
@@ -318,12 +352,12 @@ func (s *LinkService) ListByUser(username string, isAdmin bool) ([]models.Link, 
 	if isAdmin {
 		query = `SELECT id, slug, domain, target_url, original_url, title, folder_id, tags, pin_hash, redirect_type,
 			expires_at, max_clicks, click_count, last_clicked_at, created_by, is_active, ios_url, android_url, locale_routing, ab_variants, created_at, updated_at
-			FROM links ORDER BY created_at DESC`
+			FROM links ORDER BY created_at DESC, rowid ASC`
 		rows, err = s.db.Query(query)
 	} else {
 		query = `SELECT id, slug, domain, target_url, original_url, title, folder_id, tags, pin_hash, redirect_type,
 			expires_at, max_clicks, click_count, last_clicked_at, created_by, is_active, ios_url, android_url, locale_routing, ab_variants, created_at, updated_at
-			FROM links WHERE created_by = ? ORDER BY created_at DESC`
+			FROM links WHERE created_by = ? ORDER BY created_at DESC, rowid ASC`
 		rows, err = s.db.Query(query, username)
 	}
 
@@ -336,6 +370,14 @@ func (s *LinkService) ListByUser(username string, isAdmin bool) ([]models.Link, 
 }
 
 func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username string, isAdmin bool) (*models.Link, error) {
+	var newHash string
+	if req.PIN != nil && *req.PIN != "" {
+		var err error
+		newHash, err = HashPIN(*req.PIN)
+		if err != nil {
+			return nil, err
+		}
+	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	link, err := s.GetByID(id)
@@ -383,17 +425,8 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 	}
 
 	if req.PIN != nil {
-		if *req.PIN == "" {
-			link.PinHash = ""
-			link.HasPIN = false
-		} else {
-			h, err := HashPIN(*req.PIN)
-			if err != nil {
-				return nil, err
-			}
-			link.PinHash = h
-			link.HasPIN = true
-		}
+		link.PinHash = newHash
+		link.HasPIN = newHash != ""
 	}
 
 	if req.ExpiresInHours != nil {
@@ -453,10 +486,16 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 		}
 	}
 	if req.LocaleRouting != nil {
-		link.LocaleRouting = *req.LocaleRouting
+		link.LocaleRouting, err = s.cleanLocales(*req.LocaleRouting)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if req.ABVariants != nil {
-		link.ABVariants = *req.ABVariants
+		link.ABVariants, err = s.cleanVariants(*req.ABVariants, link.ABVariants)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	link.UpdatedAt = time.Now().Unix()
@@ -508,6 +547,56 @@ func (s *LinkService) Delete(id, username string, isAdmin bool) error {
 		s.webhooks.Dispatch("link.deleted", link, link.CreatedBy)
 	}
 	return nil
+}
+
+// Device, language and variant destinations must follow the same tracking
+// policy as the main URL, both when a link is created and when it is edited.
+func (s *LinkService) cleanLocales(in map[string]string) (map[string]string, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(in))
+	for name, raw := range in {
+		locale := strings.ToLower(strings.TrimSpace(name))
+		if _, exists := out[locale]; locale == "" || exists {
+			return nil, errors.New("invalid or duplicate locale")
+		}
+		clean, _, err := CleanURL(raw, s.ownHost)
+		if err != nil {
+			return nil, fmt.Errorf("locale target: %w", err)
+		}
+		out[locale] = clean
+	}
+	return out, nil
+}
+
+func (s *LinkService) cleanVariants(in, existing []models.ABVariant) ([]models.ABVariant, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	// Client counters can be stale even if the editor reloaded them a moment
+	// ago. Use current counts by name under the same lock as Open.
+	counts := make(map[string]int, len(existing))
+	for _, v := range existing {
+		counts[v.Name] = v.ClickCount
+	}
+	seen := make(map[string]bool, len(in))
+	out := slices.Clone(in)
+	for i := range out {
+		v := &out[i]
+		v.Name = strings.TrimSpace(v.Name)
+		if v.Name == "" || seen[v.Name] {
+			return nil, errors.New("invalid or duplicate variant name")
+		}
+		seen[v.Name] = true
+		clean, _, err := CleanURL(v.TargetURL, s.ownHost)
+		if err != nil {
+			return nil, fmt.Errorf("variant target: %w", err)
+		}
+		v.TargetURL = clean
+		v.ClickCount = counts[v.Name]
+	}
+	return out, nil
 }
 
 func (s *LinkService) ValidateCustomSlug(slug string) error {
@@ -563,7 +652,7 @@ func scanLink(row *sql.Row) (*models.Link, error) {
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("link not found")
+			return nil, ErrLinkNotFound
 		}
 		return nil, err
 	}

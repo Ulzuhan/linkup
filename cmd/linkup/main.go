@@ -18,6 +18,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--healthcheck" {
+		if !healthy(os.Getenv("LINKUP_PORT")) {
+			os.Exit(1)
+		}
+		return
+	}
+
 	log.Println("==========================================================")
 	log.Println("⚡ LinkUp v2 - Sovereign Redirect Engine & Privacy Gateway")
 	log.Println("   KaiCorp Labs • Smart Routing • Multi-Domain • Webhooks")

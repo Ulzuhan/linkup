@@ -64,7 +64,7 @@ services:
         max-file: "3"
 
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3464/healthz"]
+      # Inherit the probe from the image, including on rollback.
       interval: 30s
       timeout: 3s
       retries: 3

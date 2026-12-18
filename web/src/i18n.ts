@@ -17,6 +17,8 @@ export const messages = {
     removed: "Removed",
     already: "No known trackers found",
     cleaning: "Checking URL…",
+    originalHint: "LinkUp also saves the URL in the input field, including its tracking parameters.",
+    useClean: "Use clean URL",
     privacy: "Privacy",
     made: "Built by",
     account: "My account",
@@ -27,7 +29,8 @@ export const messages = {
     limits: "Access controls",
     limitsDesc: "Add a PIN, an expiry date or a click limit.",
     stats: "Click counts",
-    statsDesc: "See total clicks and compare A/B variants.",
+    statsDesc:
+      "See redirects and A/B totals. Recognised previews are excluded.",
     heading: "Shorten a link",
     subtitle: "Paste a URL and check what gets removed before sharing.",
     alias: "Custom alias",
@@ -151,8 +154,18 @@ export const messages = {
     copyKey: "Copy key",
     rename: "Rename",
     filters: "Filters",
+    clickHint:
+      "Recognised previews don’t count. An unmarked request can still use a click.",
+    mainHost:
+      "Main domain",
+    limitedNotice:
+      "This preview keeps the full address hidden. Continuing uses one click. Routing rules may change the destination.",
     notice:
-      "Preview of the main destination. Routing rules can change where you land.",
+      "You’re viewing the main destination. Only continuing counts as a click. Routing rules may take you elsewhere.",
+    unavailable:
+      "Link temporarily unavailable",
+    retryVisit:
+      "We couldn’t confirm your visit. Try opening the link again in a moment.",
     badCsv: "Check your CSV file and its url column.",
     row: "Row",
   },
@@ -175,6 +188,8 @@ export const messages = {
     removed: "Eliminados",
     already: "Sin parámetros de seguimiento conocidos",
     cleaning: "Revisando URL…",
+    originalHint: "LinkUp también guarda la URL del campo con sus parámetros de seguimiento.",
+    useClean: "Usar URL limpia",
     privacy: "Privacidad",
     made: "Hecho por",
     account: "Mi cuenta",
@@ -185,7 +200,8 @@ export const messages = {
     limits: "Control de acceso",
     limitsDesc: "Añade un PIN, una fecha de caducidad o un límite de clics.",
     stats: "Estadísticas de clics",
-    statsDesc: "Consulta los clics totales y compara variantes A/B.",
+    statsDesc:
+      "Consulta redirecciones y resultados A/B. Las vistas previas reconocidas no cuentan.",
     heading: "Acortar un enlace",
     subtitle: "Pega una URL y revisa qué se elimina antes de compartirla.",
     alias: "Alias personalizado",
@@ -309,8 +325,18 @@ export const messages = {
     copyKey: "Copiar clave",
     rename: "Renombrar",
     filters: "Filtros",
+    clickHint:
+      "Las vistas previas reconocidas no cuentan. Una petición sin identificar puede gastar un clic.",
+    mainHost:
+      "Dominio principal",
+    limitedNotice:
+      "La dirección completa está oculta. Continuar consume un clic. Las reglas pueden cambiar el destino.",
     notice:
-      "Vista previa del destino principal. Las reglas pueden llevarte a otra página.",
+      "Estás viendo el destino principal. Solo se cuenta el clic al continuar. Las reglas pueden llevarte a otra página.",
+    unavailable:
+      "Enlace no disponible por el momento",
+    retryVisit:
+      "No hemos podido confirmar la visita. Vuelve a abrir el enlace en unos instantes.",
     badCsv: "Revisa el archivo CSV y la columna url.",
     row: "Fila",
   },
@@ -332,6 +358,8 @@ export const messages = {
     removed: "Supprimés",
     already: "Aucun paramètre de suivi connu",
     cleaning: "Vérification…",
+    originalHint: "LinkUp enregistre aussi l’URL saisie avec ses paramètres de suivi.",
+    useClean: "Utiliser l’URL nettoyée",
     privacy: "Confidentialité",
     made: "Créé par",
     account: "Mon compte",
@@ -342,7 +370,8 @@ export const messages = {
     limits: "Contrôle d’accès",
     limitsDesc: "Ajoutez un PIN, une date d’expiration ou une limite de clics.",
     stats: "Statistiques de clics",
-    statsDesc: "Consultez le nombre de clics et comparez les variantes A/B.",
+    statsDesc:
+      "Consultez les redirections et les résultats A/B. Les aperçus reconnus sont exclus.",
     heading: "Raccourcir un lien",
     subtitle:
       "Collez une URL et vérifiez ce qui sera retiré avant de la partager.",
@@ -468,8 +497,18 @@ export const messages = {
     copyKey: "Copier la clé",
     rename: "Renommer",
     filters: "Filtres",
+    clickHint:
+      "Les aperçus reconnus ne comptent pas. Une requête non identifiée peut consommer un clic.",
+    mainHost:
+      "Domaine principal",
+    limitedNotice:
+      "L’adresse complète reste masquée. Continuer utilise un clic. Les règles peuvent modifier la destination.",
     notice:
-      "Aperçu de la destination principale. Les règles peuvent vous diriger vers une autre page.",
+      "Voici la destination principale. Le clic est compté si vous continuez. Les règles peuvent vous mener ailleurs.",
+    unavailable:
+      "Lien temporairement indisponible",
+    retryVisit:
+      "Impossible de confirmer votre visite. Réessayez d’ouvrir le lien dans quelques instants.",
     badCsv: "Vérifiez le fichier CSV et sa colonne url.",
     row: "Ligne",
   },
@@ -491,6 +530,8 @@ export const messages = {
     removed: "Entfernt",
     already: "Keine bekannten Tracking-Parameter",
     cleaning: "URL wird geprüft…",
+    originalHint: "LinkUp speichert auch die eingegebene URL mit ihren Tracking-Parametern.",
+    useClean: "Bereinigte URL verwenden",
     privacy: "Datenschutz",
     made: "Entwickelt von",
     account: "Mein Konto",
@@ -501,7 +542,8 @@ export const messages = {
     limits: "Zugriff steuern",
     limitsDesc: "Lege eine PIN, ein Ablaufdatum oder ein Klicklimit fest.",
     stats: "Klickstatistik",
-    statsDesc: "Sieh dir Klickzahlen an und vergleiche A/B-Varianten.",
+    statsDesc:
+      "Sieh dir Weiterleitungen und A/B-Ergebnisse an. Erkannte Vorschauen werden nicht mitgezählt.",
     heading: "Link kürzen",
     subtitle: "Füge eine URL ein und prüfe vor dem Teilen, was entfernt wird.",
     alias: "Eigener Alias",
@@ -626,8 +668,18 @@ export const messages = {
     copyKey: "Schlüssel kopieren",
     rename: "Umbenennen",
     filters: "Filter",
+    clickHint:
+      "Erkannte Vorschauen zählen nicht. Eine nicht erkennbare Anfrage kann einen Klick verbrauchen.",
+    mainHost:
+      "Hauptdomain",
+    limitedNotice:
+      "Die vollständige Adresse bleibt verborgen. Wenn du fortfährst, zählt ein Klick. Regeln können das Ziel ändern.",
     notice:
-      "Vorschau des Hauptziels. Regeln können zu einer anderen Seite führen.",
+      "Du siehst das Hauptziel. Erst beim Fortfahren zählt ein Klick. Regeln können dich zu einem anderen Ziel führen.",
+    unavailable:
+      "Link vorübergehend nicht verfügbar",
+    retryVisit:
+      "Dein Besuch konnte nicht bestätigt werden. Öffne den Link in Kürze erneut.",
     badCsv: "Prüfe die CSV-Datei und die Spalte url.",
     row: "Zeile",
   },

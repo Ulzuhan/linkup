@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"errors"
 	"github.com/Ulzuhan/linkup/internal/config"
 	"github.com/Ulzuhan/linkup/internal/database"
 	"github.com/Ulzuhan/linkup/internal/handlers"
@@ -78,8 +79,7 @@ func setupTestServer(t *testing.T) (http.Handler, *services.LinkService, *servic
 	return router, linkService, authService, cleanup
 }
 
-// A burst of deferred click recordings cannot restore an owner-paused link.
-// Check both the cached and database paths after each successful owner update.
+// After an owner pause no further redirect can be authorized.
 func TestPauseSurvivesPendingClickRecordings(t *testing.T) {
 	router, svc, _, cleanup := setupTestServer(t)
 	defer cleanup()
@@ -88,15 +88,31 @@ func TestPauseSurvivesPendingClickRecordings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i := 0; i < 30; i++ {
-			svc.RecordClick(link.ID, "", link.Slug, "")
+		attempts := make(chan error, 30)
+		for range cap(attempts) {
+			go func() {
+				_, _, err := svc.Open(t.Context(), "", link.Slug, nil, nil)
+				attempts <- err
+			}()
 		}
 		active := false
 		if _, err := svc.Update(link.ID, models.UpdateLinkRequest{IsActive: &active}, "owner", false); err != nil {
 			t.Fatal(err)
 		}
+		accepted := 0
+		for range cap(attempts) {
+			if err := <-attempts; err == nil {
+				accepted++
+			} else if !errors.Is(err, services.ErrLinkEnded) {
+				t.Fatal(err)
+			}
+		}
+		stored, err := svc.GetByID(link.ID)
+		if err != nil || stored.IsActive || stored.ClickCount != accepted {
+			t.Fatalf("incorrect accounting after pause: %d accepted", accepted)
+		}
 		for i := 0; i < 30; i++ {
-			req := httptest.NewRequest(http.MethodGet, "/"+link.Slug, nil)
+			req := httptest.NewRequest(http.MethodGet, "http://localhost/"+link.Slug, nil)
 			rr := httptest.NewRecorder()
 			router.ServeHTTP(rr, req)
 			if rr.Code != http.StatusGone {
@@ -234,8 +250,7 @@ func TestHTTPEndedLinkAnswers410WithReason(t *testing.T) {
 			slug:      "ended-by-budget",
 			maxClicks: &two,
 			end: func(t *testing.T, l *models.Link) {
-				// The second and last click of the budget. Clicks are
-				// recorded asynchronously, so the 410 is awaited below.
+				// The second and last click of the budget.
 				if rr := get(t, router, "/"+l.Slug); rr.Code != http.StatusFound {
 					t.Fatalf("last click: %d, want 302", rr.Code)
 				}
@@ -258,17 +273,8 @@ func TestHTTPEndedLinkAnswers410WithReason(t *testing.T) {
 
 			tc.end(t, link)
 
-			// The click that ends the budget lands asynchronously, so the
-			// first 410 is awaited. Then twice on purpose: an update refreshes
-			// the link in the cache, so one request finds it there and Resolve
-			// evicts it, and the next goes to the database. Both paths must
-			// be 410.
-			deadline := time.Now().Add(5 * time.Second)
+			// The successful redirect must make the very next request see 410.
 			rr := get(t, router, "/"+tc.slug)
-			for rr.Code != http.StatusGone && time.Now().Before(deadline) {
-				time.Sleep(10 * time.Millisecond)
-				rr = get(t, router, "/"+tc.slug)
-			}
 			for i, rr := range []*httptest.ResponseRecorder{rr, get(t, router, "/"+tc.slug)} {
 				if rr.Code != http.StatusGone {
 					t.Fatalf("request %d: %d, want 410", i+1, rr.Code)

@@ -85,13 +85,18 @@ def serve(image, data, oidc=None):
     name = "linkup-image-" + uuid.uuid4().hex
     args = ["docker", "run", "--detach", "--name", name, "--network", "host", "--init",
             "--stop-timeout", "10", "--read-only", "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges:true", "--user", "10001:10001",
+            "--security-opt", "no-new-privileges:true", "--health-interval", "1s",
             "--pids-limit", "128", "--memory", "128m", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=32m",
             "--mount", "type=bind,source=" + str(data) + ",target=/data",
-            "--health-cmd", f"wget -q --spider http://127.0.0.1:{port}/healthz",
             "-e", "LINKUP_HOST=127.0.0.1", "-e", "LINKUP_PORT=" + str(port),
             "-e", "LINKUP_DB_PATH=/data/linkup.db", "-e", "LINKUP_PUBLIC_HOST=link.example.invalid",
             "-e", "LINKUP_DEFAULT_DOMAIN=link.example.invalid", "-e", "LINKUP_SESSION_SECRET=" + SYNTHETIC_SECRET]
+    # Only the previous wget-based image needs its fixed port adjusted.
+    probe = json.loads(command("docker", "image", "inspect", "--format", "{{json .Config.Healthcheck.Test}}", image))
+    if image.startswith("ghcr.io/") and probe[:2] == ["CMD", "wget"]:
+        args += ["--health-cmd", f"wget -q --spider http://127.0.0.1:{port}/healthz"]
+    else:
+        assert probe == ["CMD", "/usr/local/bin/linkup", "--healthcheck"]
     if oidc:
         args += ["-e", "LINKUP_OIDC_ISSUER=" + oidc["issuer"], "-e", "LINKUP_OIDC_INTERNAL_BASE=" + oidc["internal"],
                  "-e", "LINKUP_OIDC_CLIENT_ID=synthetic", "-e", "LINKUP_OIDC_CLIENT_SECRET=synthetic",
@@ -109,11 +114,17 @@ def serve(image, data, oidc=None):
                 status, body, _ = request(base, "/healthz")
                 expected = {"status": "healthy", "service": "linkup", "sqlite": "ready"}
                 assert status == 200 and json.loads(body) == expected
+                assert command("docker", "inspect", "--format", "{{.State.Health.Status}}", cid) == "healthy"
                 break
             except (OSError, AssertionError):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("synthetic runtime health timeout")
                 time.sleep(0.2)
+        # Verify the running server under its image default, without --user or
+        # installing a shell and id inside the production image.
+        processes = command("docker", "top", cid, "-eo", "pid,uid,gid,comm").splitlines()[1:]
+        ids = [row.split()[1:3] for row in processes if row.split()[-1] == "linkup"]
+        assert ids == [["10001", "10001"]], "unexpected LinkUp process identity"
         yield base
     finally:
         command("docker", "stop", "--time", "10", cid)

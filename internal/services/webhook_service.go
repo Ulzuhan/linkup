@@ -194,7 +194,7 @@ func (s *WebhookService) deliverWebhook(targetURL, secret, event string, body []
 	// Validated AGAIN, on purpose. What was public when it was stored can point
 	// somewhere private now; checking only at creation leaves DNS rebinding open.
 	if _, err := s.validateTarget(targetURL); err != nil {
-		log.Printf("[WEBHOOK] Refusing delivery for event %s: %v", event, err)
+		log.Printf("[WEBHOOK] Refusing delivery for event %s", event)
 		return
 	}
 
@@ -223,7 +223,8 @@ func (s *WebhookService) deliverWebhook(targetURL, secret, event string, body []
 		time.Sleep(time.Duration(attempt*attempt) * 500 * time.Millisecond)
 	}
 
-	log.Printf("[WEBHOOK] Delivery failed after 3 attempts to %s for event %s", targetURL, event)
+	// Webhook addresses can contain secret tokens in the path or query.
+	log.Printf("[WEBHOOK] Delivery failed after 3 attempts for event %s", event)
 }
 
 func isSubscribedToEvent(subscribedEvents, event string) bool {

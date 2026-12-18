@@ -121,17 +121,15 @@ func TestLinkSelfDestructByClickBudget(t *testing.T) {
 		t.Fatalf("failed to create link with click budget: %v", err)
 	}
 
-	// 1st click
-	linkService.RecordClick(link.ID, link.Domain, link.Slug, "")
-	time.Sleep(50 * time.Millisecond) // wait for async click update
-
-	// 2nd click
-	linkService.RecordClick(link.ID, link.Domain, link.Slug, "")
-	time.Sleep(50 * time.Millisecond)
+	for range 2 {
+		if _, _, err := linkService.Open(t.Context(), link.Domain, link.Slug, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	// Now resolving should fail as budget is reached
 	resolved, err := linkService.Resolve("", "self-destruct")
-	if err == nil && !resolved.IsExpired() {
+	if err == nil || resolved == nil || !resolved.IsExpired() {
 		t.Errorf("expected link to be expired after reaching max clicks")
 	}
 }

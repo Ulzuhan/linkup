@@ -189,23 +189,28 @@ defects, so prefer a forward fix; never mistake a binary rollback for revocation
 
 ## Backup and restore
 
-SQLite is running in WAL mode, so copying the `.db` file while the service is
-writing gives you a corrupt backup. Use the online backup API:
+Use the SQLite online backup API on the host with access to the data
+directory. A raw copy of the live database can miss committed WAL entries.
+The runtime image does not include a shell or the SQLite CLI. Keep the
+destination private since the database contains credentials.
 
 ```bash
-docker compose exec linkup sh -c 'sqlite3 /data/linkup.db ".backup /data/backup.db"' \
-  2>/dev/null || docker compose stop linkup   # if sqlite3 is not in the image
-cp /srv/linkup/data/backup.db /destination/linkup-$(date +%F).db
+umask 077
+sqlite3 -readonly /srv/linkup/data/linkup.db ".backup /destination/linkup-$(date +%Y%m%d-%H%M%S).db"
 ```
 
-The image is minimal and does not ship `sqlite3`. The dependable route is to
-stop the container for the seconds the copy takes — a redirect service can
-afford that — or to snapshot the volume.
-
-To restore: stop, replace `linkup.db` (deleting any `-wal` and `-shm` beside
-it), start.
+Check the saved database with `PRAGMA integrity_check`. To recover from data
+loss, stop the only writer, preserve the current data directory including its
+WAL and SHM, and validate the backup in a separate directory. Reconcile later
+edits, clicks and revocations before switching. A routine image rollback keeps
+the current database.
 
 ## Upgrading
+
+For 0.9.3 and later, remove any old `healthcheck.test` override that runs
+`wget` before changing the digest. The container now includes a native
+`linkup --healthcheck` command that checks `/healthz` on the configured
+port. Inheriting the image probe also supports returning to 0.9.2.
 
 Change the digest, then:
 

@@ -91,3 +91,13 @@ test("expiry and counts follow the Go model in Unix seconds", () => {
   assert.equal(status({ ...link, click_count: 4 }, 200), "spent");
   assert.equal(status({ ...link, is_active: false }, 200), "paused");
 });
+
+test("variant edits cannot carry stale click totals back to the server", () => {
+  const draft = options();
+  draft.variants = [
+    { name: " A ", target_url: "https://example.com", weight: 2, click_count: 99 },
+  ];
+  assert.deepEqual(fields(draft).ab_variants, [
+    { name: "A", target_url: "https://example.com", weight: 2 },
+  ]);
+});

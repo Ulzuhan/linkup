@@ -101,7 +101,11 @@ export function fields(o: Options, old?: Link) {
       o.locales.map((l) => [l.lang.trim().toLowerCase(), l.url.trim()]),
     );
   if (JSON.stringify(o.variants) !== JSON.stringify(prev.variants))
-    body.ab_variants = o.variants.map((v) => ({ ...v, name: v.name.trim() }));
+    body.ab_variants = o.variants.map(({ name, target_url, weight }) => ({
+      name: name.trim(),
+      target_url: target_url.trim(),
+      weight,
+    }));
   return body;
 }
 export async function api<T>(

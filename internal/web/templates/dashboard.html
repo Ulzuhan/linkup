@@ -6,8 +6,8 @@
       <p>Paste it, share it, and let the trackers stay behind.</p>
     </div>
     <div class="tools">
-      <span class="badge" data-tone="accent" title="No visitor address, User-Agent or cookie is ever stored. That number cannot go up."><svg aria-hidden="true"><use href="#i-eye-off"/></svg><span><span class="num">0</span> visitors identified</span></span>
-      <span class="badge" data-tone="danger" title="Tracking parameters cut before storing, across all your links"><svg aria-hidden="true"><use href="#i-scissors"/></svg><span><span class="num">{{num .TotalStripped}}</span> trackers cut</span></span>
+      <span class="badge" data-tone="accent" title="LinkUp does not use visitor identifiers for click counts."><svg aria-hidden="true"><use href="#i-eye-off"/></svg><span><span class="num">0</span> visitors identified</span></span>
+      <span class="badge" data-tone="danger" title="Known tracking parameters removed from redirect destinations"><svg aria-hidden="true"><use href="#i-scissors"/></svg><span><span class="num">{{num .TotalStripped}}</span> trackers cut</span></span>
     </div>
   </div>
 
@@ -23,7 +23,7 @@
         <div class="paste">
           <div class="paste-body">
             <p class="dz-title">Paste a link</p>
-            <p class="dz-sub">Tracking parameters come off as you type. The page's own parameters stay.</p>
+            <p class="dz-sub">LinkUp removes known tracking parameters from redirects. It also saves the address submitted here.</p>
             <div class="shred" id="shred" aria-hidden="true">
               <p class="shred-line"><span class="base">https://example.com/post</span><span class="sep">?</span><span class="cut c1">utm_source=newsletter</span><span class="sep">&amp;</span><span class="cut c2">fbclid=IwAR2x9</span><span class="sep">&amp;</span><span class="keep">id=7</span><span class="sep">&amp;</span><span class="cut c3">gclid=CjwKCA</span></p>
               <p class="shred-foot"><span>What follows the reader comes off. What the page needs stays.</span><span class="badge" data-tone="danger"><svg aria-hidden="true"><use href="#i-scissors"/></svg>3 cut</span></p>
@@ -35,7 +35,7 @@
             </div>
             <div class="strip" id="strip-preview" hidden aria-live="polite">
               <div class="strip-row"><span class="strip-k">Pasted</span><code class="strip-v" id="strip-original"></code></div>
-              <div class="strip-row"><span class="strip-k">Stored</span><code class="strip-v strip-clean" id="strip-clean"></code></div>
+              <div class="strip-row"><span class="strip-k">Redirect</span><code class="strip-v strip-clean" id="strip-clean"></code></div>
               <div class="strip-foot"><span class="strip-count" id="strip-count"></span><span class="strip-badges" id="strip-badges"></span></div>
             </div>
             <p class="dz-fine strip-hint" id="strip-hint" hidden></p>
@@ -78,7 +78,7 @@
               <label class="seg-opt"><input type="radio" name="redirect_type" value="302" checked><span>302 temporary</span></label>
               <label class="seg-opt"><input type="radio" name="redirect_type" value="301"><span>301 permanent</span></label>
             </div>
-            <p class="choice-note">Temporary is the safe default: an edited destination takes effect at once. Permanent may be cached by browsers for good.</p>
+            <p class="choice-note">Choose 302 if the destination may change. A 301 tells clients that the move is permanent. LinkUp asks clients to avoid caching either response.</p>
           </div>
 
           <details class="more" id="composer-more">
@@ -187,7 +187,7 @@
 
     {{if .Links}}
     <ul class="files" id="links" {{if gt (len .Links) 1}}data-many="true"{{end}}>
-      {{range .Links}}
+      {{range .Page.Rows}}
       {{$s := state .}}
       {{$host := .Domain}}{{if not $host}}{{$host = $.DefaultDomain}}{{end}}
       <li class="fc{{if ne $s "active"}} is-off{{end}}" data-search="{{.Slug}} {{.Title}} {{.TargetURL}} {{join " " .Tags}}">
@@ -243,6 +243,13 @@
       </li>
       {{end}}
     </ul>
+    {{with .Page}}{{if gt .Last 1}}
+    <nav class="fallback-pages" aria-label="{{.Label}}" lang="{{.Lang}}">
+      {{if .Previous}}<a class="btn btn-ghost" rel="prev" href="{{.Previous}}">← {{.Back}}</a>{{end}}
+      <span aria-current="page">{{.Index}} / {{.Last}}</span>
+      {{if .Next}}<a class="btn btn-ghost" rel="next" href="{{.Next}}">{{.Forward}} →</a>{{end}}
+    </nav>
+    {{end}}{{end}}
     <div class="empty" id="search-empty" hidden>
       <h3>Nothing matches</h3>
       <p>Try another word, or clear the search.</p>

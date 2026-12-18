@@ -143,15 +143,16 @@ func NewRouter(
 		r.Delete("/webhooks/{id}", webhookHandler.Delete)
 	})
 
-	// PIN verification
-	r.Get("/pin/{slug}", pinHandler.ShowForm)
-	r.Post("/pin/{slug}", pinHandler.Verify)
-
-	// Clean destination preview
-	r.Get("/preview/{slug}", redirectHandler.Preview)
-
-	// Fast Redirection Route (Catch-all slug)
-	r.Get("/{slug}", redirectHandler.Redirect)
+	r.Group(func(r chi.Router) {
+		r.Use(redirectHandler.linkRequest)
+		r.Get("/pin/{slug}", pinHandler.ShowForm)
+		r.Head("/pin/{slug}", pinHandler.ShowForm)
+		r.Post("/pin/{slug}", pinHandler.Verify)
+		r.Get("/preview/{slug}", redirectHandler.Preview)
+		r.Head("/preview/{slug}", redirectHandler.Preview)
+		r.Get("/{slug}", redirectHandler.Redirect)
+		r.Head("/{slug}", redirectHandler.Redirect)
+	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
@@ -195,7 +196,7 @@ func Recoverer(renderer *web.Renderer, cfg *config.Config) func(http.Handler) ht
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					log.Printf("[PANIC] %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
+					log.Printf("[PANIC] %s %s\n%s", r.Method, routePattern(r), debug.Stack())
 					if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 						w.Header().Set("Content-Type", "application/json; charset=utf-8")
 						w.Header().Set("Cache-Control", "no-store")
@@ -226,7 +227,18 @@ func Recoverer(renderer *web.Renderer, cfg *config.Config) func(http.Handler) ht
 	}
 }
 
-// PrivacyRespectingLogger logs request method, path, status and duration without recording visitor IP or Referrers
+// Use only the route pattern. A raw alias or an unmatched path can itself
+// be a private capability, even when the query string has been dropped.
+func routePattern(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		if pattern := rc.RoutePattern(); pattern != "" {
+			return pattern
+		}
+	}
+	return "unmatched"
+}
+
+// PrivacyRespectingLogger excludes visitor headers and concrete paths.
 func PrivacyRespectingLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -239,7 +251,7 @@ func PrivacyRespectingLogger(next http.Handler) http.Handler {
 		}
 
 		duration := time.Since(start)
-		log.Printf("[HTTP] %s %s -> %d (%s)", r.Method, r.URL.Path, ww.Status(), duration)
+		log.Printf("[HTTP] %s %s -> %d (%s)", r.Method, routePattern(r), ww.Status(), duration)
 	})
 }
 
@@ -277,6 +289,7 @@ func SecurityHeadersFor(cfg *config.Config) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Security-Policy", csp)
+			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			// DENY rather than SAMEORIGIN: nothing here is meant to be framed, and
 			// frame-ancestors 'none' above says the same to browsers that read CSP.

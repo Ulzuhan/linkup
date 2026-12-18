@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -101,6 +102,12 @@ type PINGuard struct {
 	maxTries int
 	lockFor  time.Duration
 	state    map[string]*pinState
+	checking map[string]*pinCheck
+}
+
+type pinCheck struct {
+	slot  chan struct{}
+	users int
 }
 
 type pinState struct {
@@ -117,7 +124,43 @@ func NewPINGuard(maxTries int, lockFor time.Duration) *PINGuard {
 	if lockFor <= 0 {
 		lockFor = 15 * time.Minute
 	}
-	return &PINGuard{maxTries: maxTries, lockFor: lockFor, state: make(map[string]*pinState)}
+	return &PINGuard{
+		maxTries: maxTries, lockFor: lockFor,
+		state: make(map[string]*pinState), checking: make(map[string]*pinCheck),
+	}
+}
+
+// Begin keeps the check, bcrypt comparison and result for one link in
+// order. Without this, all simultaneous attempts can pass Locked before
+// the first failure is recorded. Other links never wait for that comparison.
+func (g *PINGuard) Begin(ctx context.Context, id string) (func(), error) {
+	g.mu.Lock()
+	check := g.checking[id]
+	if check == nil {
+		check = &pinCheck{slot: make(chan struct{}, 1)}
+		g.checking[id] = check
+	}
+	check.users++
+	g.mu.Unlock()
+
+	leave := func() {
+		g.mu.Lock()
+		check.users--
+		if check.users == 0 {
+			delete(g.checking, id)
+		}
+		g.mu.Unlock()
+	}
+	select {
+	case check.slot <- struct{}{}:
+		return func() {
+			<-check.slot
+			leave()
+		}, nil
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
 }
 
 // Locked reports whether this link is currently refusing attempts, and for how

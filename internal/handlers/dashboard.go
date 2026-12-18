@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,69 @@ func NewDashboardHandler(
 		authService:   authService,
 		renderer:      renderer,
 	}
+}
+
+// React renders its own list from /api/links. Keep the no-script list
+// accessible without transferring a second full copy of every collection.
+type dashboardPage struct {
+	Rows                       []models.Link
+	Index, Last                int
+	Previous, Next             string
+	Lang, Label, Back, Forward string
+}
+
+func fallbackPage(r *http.Request, links []models.Link) dashboardPage {
+	const size = 25
+	q := r.URL.Query()
+	index, err := strconv.Atoi(q.Get("page"))
+	if err != nil {
+		index = 1
+	}
+	last := max(1, (len(links)+size-1)/size)
+	index = min(max(index, 1), last)
+	start := (index - 1) * size
+	page := dashboardPage{Rows: links[start:min(start+size, len(links))], Index: index, Last: last}
+	if last == 1 {
+		return page
+	}
+
+	lang := q.Get("lang")
+	if lang == "" {
+		lang = linkLanguage(r)
+	}
+	switch lang {
+	case "es":
+		page.Label, page.Back, page.Forward = "Páginas de enlaces", "Anterior", "Siguiente"
+	case "fr":
+		page.Label, page.Back, page.Forward = "Pages de liens", "Précédente", "Suivante"
+	case "de":
+		page.Label, page.Back, page.Forward = "Linkseiten", "Zurück", "Weiter"
+	default:
+		lang = "en"
+		page.Label, page.Back, page.Forward = "Link pages", "Previous", "Next"
+	}
+	page.Lang = lang
+	// Preserve filters, never flash messages or unrelated query parameters.
+	filters := url.Values{}
+	for _, key := range []string{"folder", "tag"} {
+		if v := q.Get(key); v != "" {
+			filters.Set(key, v)
+		}
+	}
+	if q.Has("lang") {
+		filters.Set("lang", lang)
+	}
+	address := func(n int) string {
+		filters.Set("page", strconv.Itoa(n))
+		return "/?" + filters.Encode() + "#links"
+	}
+	if index > 1 {
+		page.Previous = address(index - 1)
+	}
+	if index < last {
+		page.Next = address(index + 1)
+	}
+	return page
 }
 
 // Dashboard renders the main UI
@@ -90,6 +154,8 @@ func (h *DashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 			folders, _ = h.folderService.List(session.UserID, session.IsAdmin)
 			domains, _ = h.domainService.List(session.UserID, session.IsAdmin)
 
+			// Filter in place. This slice is private to the request.
+			links = userLinks[:0]
 			for _, l := range userLinks {
 				totalClicks += l.ClickCount
 
@@ -168,6 +234,7 @@ func (h *DashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		"Title":          "Dashboard",
 		"User":           data.User,
 		"Links":          data.Links,
+		"Page":           fallbackPage(r, data.Links),
 		"Folders":        data.Folders,
 		"CustomDomains":  data.CustomDomains,
 		"CurrentFolder":  data.CurrentFolder,

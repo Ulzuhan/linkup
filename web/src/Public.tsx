@@ -199,6 +199,7 @@ export function PublicPage() {
     [visible, set] = useState(false);
   const pin = cfg.screen === "pin",
     preview = cfg.screen === "preview",
+    limited = cfg.limited === "true",
     dead = cfg.expired === "true" || cfg.code === "410";
   const title = pin
     ? t.pinHead
@@ -208,7 +209,9 @@ export function PublicPage() {
         ? t.ended
         : cfg.code === "404"
           ? t.notFound
-          : t.failed;
+          : cfg.code === "503"
+            ? t.unavailable
+            : t.failed;
   const wait = cfg.error?.match(/(\d+) (seconds|minutes)/);
   return (
     <div className="lu-card lu-public lu-composer">
@@ -221,6 +224,8 @@ export function PublicPage() {
             action={"/pin/" + encodeURIComponent(cfg.slug!)}
             method="post"
           >
+            <input type="hidden" name="continue" value="browser" />
+            <input type="hidden" name="lang" value={document.documentElement.lang} />
             <p>{t.pinInfo}</p>
             <code>/{cfg.slug}</code>
             {cfg.error && (
@@ -262,11 +267,11 @@ export function PublicPage() {
             <code>
               {cfg.base}/{cfg.slug}
             </code>
-            <p>{t.notice}</p>
+            <p>{limited ? t.limitedNotice : t.notice}</p>
             <div className="lu-clean">
               <div className="lu-row">
-                {t.dest}
-                <Copy label="copyUrl" value={cfg.destination!} />
+                {limited ? t.mainHost : t.dest}
+                {!limited && <Copy label="copyUrl" value={cfg.destination!} />}
               </div>
               <code>{cfg.destination}</code>
               {cfg.stripped && (
@@ -299,6 +304,7 @@ export function PublicPage() {
             )}
           </>
         )}
+        {cfg.code === "503" && <p role="status">{t.retryVisit}</p>}
         {dead && (
           <p>
             {cfg.reason?.includes("deactivated")

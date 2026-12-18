@@ -13,9 +13,11 @@ import { Btn, Modal, Icon, Cleaned, ErrorNote, useText, shortURL } from "./ui";
 import type { Label } from "./i18n";
 
 export function Destination({
+  creating = false,
   value,
   change,
 }: {
+  creating?: boolean;
   value: string;
   change: (v: string) => void;
 }) {
@@ -71,7 +73,25 @@ export function Destination({
         (check.input !== url ? (
           <p className="lu-sm">{t.cleaning}</p>
         ) : check.result ? (
-          <Cleaned data={check.result} />
+          <>
+            <Cleaned data={check.result} />
+            {creating && !!check.result.stripped_params?.length && (
+              <div className="lu-sm lu-retention">
+                <span>{t.originalHint}</span>
+                <button
+                  type="button"
+                  className="lu-text"
+                  onClick={() => {
+                    if (!check.result) return;
+                    change(check.result.clean_url);
+                    document.getElementById(id)?.focus();
+                  }}
+                >
+                  {t.useClean}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <ErrorNote error={check.error} />
         ))}
@@ -134,17 +154,6 @@ export function Editor({
       if (date !== dateInput(link.expires_at))
         body.expires_at = date ? seconds(date) : 0;
       if (Number(max) !== (link.max_clicks || 0)) body.max_clicks = Number(max);
-      if (body.ab_variants) {
-        // Preserve fresh counters if clicks arrived while the editor was open.
-        const current = await api<Link>("links/" + link.id);
-        body.ab_variants = o.variants.map((v) => ({
-          ...v,
-          name: v.name.trim(),
-          click_count:
-            current.ab_variants?.find((x) => x.name === v.name)?.click_count ??
-            v.click_count,
-        }));
-      }
       const updated = await api<Link>("links/" + link.id, "PATCH", body);
       saved!(updated);
     } catch (e) {
@@ -177,12 +186,18 @@ export function Editor({
                   type="number"
                   min="1"
                   step="1"
+                  aria-describedby={Number(max) > 0 ? "edit-limit-hint" : undefined}
                   placeholder={t.none}
                   value={max}
                   onChange={(e) => limit(e.target.value)}
                 />
               </label>
             </div>
+            {Number(max) > 0 && (
+              <p id="edit-limit-hint" className="lu-sm">
+                {t.clickHint}
+              </p>
+            )}
           </>
         )}
         <div className="lu-pair">

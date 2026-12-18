@@ -45,7 +45,9 @@ function App() {
                   ? t.ended
                   : cfg.code === "404"
                     ? t.notFound
-                    : t.failed;
+                    : cfg.code === "503"
+                      ? t.unavailable
+                      : t.failed;
     document.title = title + " · LinkUp";
     const skip = document.querySelector(".skip"),
       by = document.querySelector(".ftr-by span"),

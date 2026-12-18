@@ -1,12 +1,17 @@
 package tests
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Ulzuhan/linkup/internal/models"
+	"github.com/Ulzuhan/linkup/internal/web"
 )
 
 // The regression test for the 404 that shipped.
@@ -132,6 +137,67 @@ func TestPaginasPublicasRecibenCabecera(t *testing.T) {
 		// La marca del layout: si está, la plantilla se renderizó entera.
 		if !strings.Contains(cuerpo, "</html>") {
 			t.Errorf("%s se cortó a medias, que es lo que pasa cuando falta un dato del layout", path)
+		}
+	}
+}
+
+// The proxy is optional. Compression must work at the origin without
+// changing cache semantics, byte ranges, or personalised responses.
+func TestStaticGzipNegotiation(t *testing.T) {
+	router, _, _, cleanup := setupTestServer(t)
+	defer cleanup()
+	request := func(method, path, encoding, byteRange string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Accept-Encoding", encoding)
+		if byteRange != "" {
+			req.Header.Set("Range", byteRange)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, name := range []string{"css/app.css", "css/linkup.css", "js/app.js", "favicon.svg"} {
+		t.Run(name, func(t *testing.T) {
+			path := "/static/" + name + "?v=" + web.AssetVersion()
+			raw := request(http.MethodGet, path, "identity", "")
+			gz := request(http.MethodGet, path, "br, gzip;q=0.8, deflate", "")
+			if raw.Code != 200 || gz.Code != 200 || gz.Header().Get("Content-Encoding") != "gzip" || gz.Body.Len() >= raw.Body.Len() {
+				t.Fatalf("raw %d (%d), gzip %d (%d)", raw.Code, raw.Body.Len(), gz.Code, gz.Body.Len())
+			}
+			for _, rep := range []*httptest.ResponseRecorder{raw, gz} {
+				h := rep.Header()
+				if !strings.Contains(strings.Join(h.Values("Vary"), ","), "Accept-Encoding") || !strings.Contains(h.Get("Cache-Control"), "immutable") || h.Get("Content-Type") == "" || h.Get("Content-Type") != raw.Header().Get("Content-Type") || h.Get("Content-Length") != strconv.Itoa(rep.Body.Len()) {
+					t.Fatalf("unexpected headers %v", h)
+				}
+			}
+			head := request(http.MethodHead, path, "GZip", "")
+			if head.Code != 200 || head.Body.Len() != 0 || head.Header().Get("Content-Encoding") != "gzip" || head.Header().Get("Content-Length") != gz.Header().Get("Content-Length") {
+				t.Fatalf("HEAD did not match the encoded representation: %d %v", head.Code, head.Header())
+			}
+			reader, err := gzip.NewReader(gz.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoded, err := io.ReadAll(reader)
+			if err != nil || reader.Close() != nil || !bytes.Equal(decoded, raw.Body.Bytes()) {
+				t.Fatalf("decoded bytes changed: %v", err)
+			}
+			partial := request(http.MethodGet, path, "gzip", "bytes=0-15")
+			if partial.Code != 206 || partial.Header().Get("Content-Encoding") != "" || !bytes.Equal(partial.Body.Bytes(), raw.Body.Bytes()[:16]) {
+				t.Fatal("byte range should refer to the uncompressed asset")
+			}
+			for _, offer := range []string{"", "br", "gzip;q=0, *;q=1", "gzip;q=invalid", "gzip;q=1.2"} {
+				identity := request(http.MethodGet, path, offer, "")
+				if identity.Header().Get("Content-Encoding") != "" || !bytes.Equal(identity.Body.Bytes(), raw.Body.Bytes()) {
+					t.Errorf("expected identity for %q", offer)
+				}
+			}
+		})
+	}
+	for _, path := range []string{"/static/kc/spacegrotesk-700.woff2", "/", "/preview/not-found"} {
+		rec := request(http.MethodGet, path, "gzip", "")
+		if rec.Header().Get("Content-Encoding") != "" {
+			t.Errorf("unexpected compression of %s", path)
 		}
 	}
 }

@@ -157,6 +157,7 @@ function Composer({
           <LinkArt />
           <div className="lu-stack lu-create">
             <Destination
+              creating
               value={url}
               change={(v) => {
                 fail(undefined);
@@ -245,6 +246,7 @@ function Composer({
             <input
               type="number"
               min="1"
+              aria-describedby={Number(max) > 0 ? "new-limit-hint" : undefined}
               max="2147483647"
               inputMode="numeric"
               value={max}
@@ -252,6 +254,11 @@ function Composer({
               onChange={(e) => limit(e.target.value)}
             />
           </label>
+          {Number(max) > 0 && (
+            <p id="new-limit-hint" className="lu-sm">
+              {t.clickHint}
+            </p>
+          )}
           <button
             type="button"
             className="lu-advanced"

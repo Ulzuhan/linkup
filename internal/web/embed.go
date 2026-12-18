@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -8,8 +10,10 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -291,6 +295,7 @@ func initial(s string) string {
 var (
 	assetVersionOnce sync.Once
 	assetVersion     string
+	gzipAssets       map[string][]byte
 )
 
 // AssetVersion is a short digest of everything under static/, computed once
@@ -314,10 +319,23 @@ func AssetVersion() string {
 			return nil
 		})
 		sort.Strings(paths)
+		// Compress only public static text, once for the lifetime of the
+		// process. Never combine reflected input, a PIN or session data with it.
+		gzipAssets = make(map[string][]byte)
+		var buf bytes.Buffer
+		writer := gzip.NewWriter(&buf)
 		for _, p := range paths {
 			b, _ := EmbeddedFS.ReadFile(p)
 			h.Write([]byte(p))
 			h.Write(b)
+			switch path.Ext(p) {
+			case ".css", ".js", ".svg":
+				buf.Reset()
+				writer.Reset(&buf)
+				if _, err := writer.Write(b); err == nil && writer.Close() == nil && buf.Len() < len(b) {
+					gzipAssets[strings.TrimPrefix(p, "static/")] = bytes.Clone(buf.Bytes())
+				}
+			}
 		}
 		assetVersion = hex.EncodeToString(h.Sum(nil))[:12]
 	})
@@ -333,13 +351,42 @@ func StaticFS() http.Handler {
 	if err != nil {
 		panic(err)
 	}
+	version := AssetVersion()
 	files := http.FileServer(http.FS(staticSubFS))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("v") == AssetVersion() {
+		if r.URL.Query().Get("v") == version {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if data, ok := gzipAssets[name]; ok {
+			w.Header().Add("Vary", "Accept-Encoding")
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Range") == "" && acceptsGzip(r.Header) {
+				w.Header().Set("Content-Encoding", "gzip")
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+				http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+				return
+			}
+		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// Prefer an uncompressed response unless gzip is explicitly accepted.
+func acceptsGzip(header http.Header) bool {
+	for _, value := range header.Values("Accept-Encoding") {
+		for item := range strings.SplitSeq(value, ",") {
+			name, params, err := mime.ParseMediaType(item)
+			if err != nil || name != "gzip" {
+				continue
+			}
+			if q, weighted := params["q"]; weighted {
+				weight, err := strconv.ParseFloat(q, 64)
+				return err == nil && weight > 0 && weight <= 1
+			}
+			return true
+		}
+	}
+	return false
 }

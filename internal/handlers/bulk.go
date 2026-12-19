@@ -61,7 +61,7 @@ func (h *BulkHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 
-	if err := h.csvService.ExportCSV(w, session.UserID, session.IsAdmin); err != nil {
+	if err := h.csvService.ExportCSV(w, session.UserID, session.IsAdmin && r.URL.Query().Get("scope") != "mine"); err != nil {
 		http.Error(w, "Export failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

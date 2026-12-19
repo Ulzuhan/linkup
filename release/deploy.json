@@ -1,1 +1,1 @@
-{"deploy": "auto"}
+{"deploy": "manual", "reason": "Review the additive link_favorites table and same-database rollback with the previous image before activating the library."}

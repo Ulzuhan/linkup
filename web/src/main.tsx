@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { cfg, main, Locale, Btn } from "./ui";
 import { messages, type Lang } from "./i18n";
+import { words } from "./library/i18n";
 import { Dashboard } from "./Dashboard";
 import { Settings } from "./Settings";
 import { Landing, PublicPage } from "./Public";
@@ -12,20 +13,15 @@ function subscribe(f: () => void) {
   return () => window.removeEventListener("linkup:locale", f);
 }
 function App() {
-  const lang = useSyncExternalStore(
-    subscribe,
-    () => document.documentElement.lang,
-  ) as Lang;
+  const lang = useSyncExternalStore(subscribe, () => document.documentElement.lang) as Lang;
   const t = messages[lang] ?? messages.en;
   const [notice, show] = useState(
     initial.has("error") ? "error" : initial.has("success") ? "ok" : "",
   );
   useEffect(() => {
-    if (!["dashboard", "landing", "settings"].includes(cfg.screen ?? ""))
-      return;
+    if (!["dashboard", "landing", "settings"].includes(cfg.screen ?? "")) return;
     const url = new URL(location.href);
-    for (const key of ["success", "error", "new_key"])
-      url.searchParams.delete(key);
+    for (const key of ["success", "error", "new_key"]) url.searchParams.delete(key);
     history.replaceState(null, "", url);
     initial.delete("new_key");
   }, []);
@@ -34,7 +30,7 @@ function App() {
       cfg.screen === "landing"
         ? t.hero + " " + t.hero2
         : cfg.screen === "dashboard"
-          ? t.heading
+          ? words(lang).links
           : cfg.screen === "settings"
             ? t.settings
             : cfg.screen === "pin"
@@ -63,7 +59,7 @@ function App() {
   const [key] = useState(() => initial.get("new_key") || "");
   return (
     <Locale.Provider value={t}>
-      <div className="lu">
+      <div className={cfg.screen === "dashboard" ? "lu lu-library" : "lu"}>
         {notice && (
           <div className="lu-between lu-card" role="status">
             <p>{notice === "ok" ? t.saved : t.failed}</p>
@@ -73,7 +69,7 @@ function App() {
         {cfg.screen === "landing" ? (
           <Landing />
         ) : cfg.screen === "dashboard" ? (
-          <Dashboard />
+          <Dashboard lang={lang} />
         ) : cfg.screen === "settings" ? (
           <Settings newKey={key} />
         ) : (

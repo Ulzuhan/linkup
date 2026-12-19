@@ -44,7 +44,13 @@ def integrity(db):
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def schema(db):
+# The verified v0.9.3 image predates favorites. Its schema is only valid
+# before upgrade and for copies captured before that first upgrade.
+PRE_LIBRARY_SOURCE = "df56933bbca3a3db16a04165eee29fe054478404"
+PRE_LIBRARY_SCHEMA = "6fd943935145447fda4b4c8309cc861377055dbdb0289dd124f1fdcf080aa228"
+
+
+def schema(db, *, initial_source=None):
     def normalized(conn):
         return sorted((kind, name, " ".join(sql.split())) for kind, name, sql in
                       conn.execute("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL"))
@@ -53,6 +59,12 @@ def schema(db):
         expected.execute(sql)
     actual_schema, expected_schema = normalized(db), normalized(expected)
     expected.close()
+    if initial_source == PRE_LIBRARY_SOURCE:
+        expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_favorites")]
+        # Pin the whole normalized DDL at that commit, including every index.
+        encoded = json.dumps(expected_schema, separators=(",", ":")).encode()
+        if hashlib.sha256(encoded).hexdigest() != PRE_LIBRARY_SCHEMA:
+            raise ValueError("unreviewed schema difference from v0.9.3")
     if actual_schema != expected_schema:
         raise ValueError("foreign, partial or changed schema: manual migration review")
 
@@ -196,6 +208,19 @@ def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False):
                 assert request(base, "/api/links", headers={"Authorization": "Bearer " + auth["original_api_key"]})[0] == (expected if key_expected is None else key_expected)
             if exercise:
                 cookie = {"Cookie": "linkup_session=" + auth["cookie"]}
+                # Exercise the authenticated library on the actual candidate image.
+                assert request(base, "/api/library")[0] == 401
+                status, body, _ = request(base, "/api/library", headers=cookie)
+                assert status == 200
+                library = json.loads(body)
+                printed, = [row for row in library["items"] if row["slug"] == "printed"]
+                assert printed["click_count"] == 1 and not printed["favorite"]
+                mark = {"action": "favorite", "ids": [printed["id"]], "revision": library["revision"]}
+                status, body, _ = request(base, "/api/library/batch", "POST", mark, cookie)
+                assert status == 200 and json.loads(body)["changed"] == 1
+                status, body, _ = request(base, "/api/library?scope=fav", headers=cookie)
+                assert status == 200 and json.loads(body)["clicks"] == 1
+                assert [row["id"] for row in json.loads(body)["items"]] == [printed["id"]]
                 status, body, _ = request(base, "/api/keys", "POST", {"name":"actual route"}, cookie)
                 assert status == 201
                 created = json.loads(body);assert created["api_key"]["user_id"] == "dev-user-id"
@@ -261,10 +286,10 @@ def main():
             # Typed synthetic subject credential, already supported by the previous release.
             db.execute("INSERT INTO api_keys VALUES(?,?,?,?,?,?,?)", (auth["key_id"], "dev-user-id", "key", "prefix", auth["key_hash"], None, now))
             db.execute("INSERT INTO webhooks VALUES(?,?,?,?,?,?,?)", ("webhook", "sub", "https://example.org/hook", "synthetic", "link.created", 0, now))
-            db.commit();integrity(db);schema(db);inventory(data)
+            db.commit();integrity(db);schema(db, initial_source=args.baseline_source);inventory(data)
             original_identity = db.execute("SELECT id,slug,created_by,created_at FROM links ORDER BY id").fetchall()
             source = sqlite3.connect("file:" + str(data / "linkup.db") + "?mode=ro", uri=True)
-            backup = sqlite3.connect(root / "backup.db");source.backup(backup);integrity(backup);schema(backup)
+            backup = sqlite3.connect(root / "backup.db");source.backup(backup);integrity(backup);schema(backup, initial_source=args.baseline_source)
             # Includes committed WAL while the source writer remains running.
             assert backup.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (1,)
             backup.close();source.close();db.close()
@@ -306,13 +331,15 @@ def main():
             assert db.execute("SELECT secret FROM webhooks WHERE id='webhook'").fetchone() == ("synthetic",)
             assert db.execute("SELECT created_by FROM links WHERE id=?", (ids["printed"],)).fetchone() == ("dev-user-id",)
             assert db.execute("SELECT max_clicks,click_count FROM links WHERE id=?", (ids["budget"],)).fetchone() == (1, 1)
+            assert db.execute("SELECT link_id,user_id FROM link_favorites").fetchall() == [(ids["printed"], "dev-user-id")]
+            assert db.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (3,)
             assert db.execute("SELECT id,slug,created_by,created_at FROM links WHERE id IN (?,?,?,?) ORDER BY id", tuple(ids[name] for name in ("printed", "paused", "deleted", "budget"))).fetchall() == [row for row in original_identity if row[0] != ids["deleted"]]
             db.close()
         oidc_smoke(args.candidate, data, auth, 401)
         oidc_smoke(args.baseline, data, auth, 401)
         # Negative control: restore into a NEW target, never the current writer's path.
         old = sqlite3.connect("file:" + str(root / "backup.db") + "?mode=ro", uri=True)
-        restored = sqlite3.connect(root / "separate-restored.db");old.backup(restored);integrity(restored);schema(restored)
+        restored = sqlite3.connect(root / "separate-restored.db");old.backup(restored);integrity(restored);schema(restored, initial_source=args.baseline_source)
         assert restored.execute("SELECT count(*) FROM links WHERE id=?", (ids["new"],)).fetchone() == (0,)
         assert restored.execute("SELECT target_url FROM links WHERE id=?", (ids["printed"],)).fetchone() == ("https://example.org/first",)
         assert restored.execute("SELECT count(*) FROM oidc_sessions WHERE id='revoked'").fetchone() == (1,)
@@ -334,7 +361,7 @@ def main():
                 "candidate":{"runtime_id":c["Id"],"source":c["Config"]["Labels"]["org.opencontainers.image.revision"],"published":False},
                 "data_action":"image-only-current-sqlite",
                 "checks":["WAL backup integrity/schema", "previous/candidate typed cookie and real key routes", "candidate-created key usable after return",
-                    "current writes and original link identity preserved", "pause/delete/budget/counters preserved", "key/session/JTI revocations preserved",
+                    "authenticated library favorite survives image return", "current writes and original link identity preserved", "pause/delete/budget/counters preserved", "key/session/JTI revocations preserved",
                     "SQLite readiness and discovery/login/PKCE", "separate stale restore proves data loss and credential resurrection"]}, indent=2)+"\n")
 
 

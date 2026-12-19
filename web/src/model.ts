@@ -29,7 +29,6 @@ export type Link = {
 export type Folder = { id: string; name: string; color: string };
 export type Domain = { id: string; domain: string; is_verified: boolean };
 export type Clean = { clean_url: string; stripped_params: string[] | null };
-export type Workspace = { links: Link[]; folders: Folder[]; domains: Domain[] };
 export type Options = ReturnType<typeof options>;
 export function options(link?: Link) {
   return {
@@ -80,13 +79,7 @@ export function validate(o: Options) {
 export function fields(o: Options, old?: Link) {
   const prev = options(old);
   const body: Record<string, unknown> = {};
-  for (const name of [
-    "title",
-    "folder_id",
-    "redirect_type",
-    "ios_url",
-    "android_url",
-  ] as const) {
+  for (const name of ["title", "folder_id", "redirect_type", "ios_url", "android_url"] as const) {
     if (o[name] !== prev[name]) body[name] = o[name];
   }
   if (o.tags !== prev.tags)
@@ -126,44 +119,26 @@ export async function api<T>(
   if (!r.ok) {
     const msg = String((await r.json().catch(() => null))?.error ?? "");
     throw new Error(
-      r.status === 401
-        ? "session"
-        : r.status === 429
-          ? "rate"
-          : /already in use|reserved system/.test(msg)
-            ? "conflict"
-            : /slug/i.test(msg)
-              ? "badAlias"
-              : /URL|destination|protocol|host|domain .*quarantined/i.test(msg)
-                ? "invalid"
-                : "failed",
+      r.status === 409 && msg === "stale"
+        ? "stale"
+        : r.status === 401
+          ? "session"
+          : r.status === 429
+            ? "rate"
+            : /already in use|reserved system/.test(msg)
+              ? "conflict"
+              : /slug/i.test(msg)
+                ? "badAlias"
+                : /URL|destination|protocol|host|domain .*quarantined/i.test(msg)
+                  ? "invalid"
+                  : "failed",
     );
   }
   return r.json();
 }
 export function failure(e: unknown): Label {
   const k = e instanceof Error ? e.message : "";
-  return [
-    "session",
-    "rate",
-    "badAlias",
-    "invalid",
-    "conflict",
-    "badDate",
-    "badRules",
-  ].includes(k)
+  return ["session", "rate", "badAlias", "invalid", "conflict", "badDate", "badRules"].includes(k)
     ? (k as Label)
     : "failed";
-}
-export async function workspace(signal?: AbortSignal): Promise<Workspace> {
-  const [a, b, c] = await Promise.all([
-    api<{ links: Link[] }>("links", "GET", undefined, signal),
-    api<{ folders: Folder[] }>("folders", "GET", undefined, signal),
-    api<{ domains: Domain[] }>("domains", "GET", undefined, signal),
-  ]);
-  return {
-    links: a.links ?? [],
-    folders: b.folders ?? [],
-    domains: c.domains ?? [],
-  };
 }

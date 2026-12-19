@@ -11,7 +11,7 @@ Most shorteners are surveillance with a convenience feature attached: they log
 addresses, fingerprint browsers, set cross-site cookies and sell what they
 learn. LinkUp keeps the convenience and drops the rest.
 
-![LinkUp's dashboard: the stats, the form that strips tracking parameters as you paste, and the list of links](docs/screenshots/dashboard.png)
+![LinkUp library with synthetic links, folders, click counts and status filters](docs/screenshots/dashboard.png)
 
 ## What "privacy-first" means here, precisely
 
@@ -55,11 +55,19 @@ promise above worthless, so there isn't one.
 - **Destination preview** at `/preview/<slug>`. A live, open link shows the
   main target. A click-limited link shows the host only. A PIN still gates
   access and an ended link hides the destination.
-- **Bulk import and export** as CSV.
+- **Personal library** with favorites, folders and search by title, tag,
+  short address or destination. Press `/` to search. Choose 25, 50 or 100
+  rows per page. The same controls work on mobile.
+- **Multi-page actions** to move, pause or resume eligible links. Select
+  the current page first, then extend selection to all matching results.
+  A changed selection is checked before writing.
+- **Click overview** with totals for the current filters, individual link
+  counts, last click and A/B results. Each bar represents a recent link.
+- **Bulk import and export** as CSV. The library exports your own links.
+  [ADR 0004](docs/decisions/0004-link-library.md) covers the API and upgrade.
 - **Signed webhooks** (HMAC-SHA256) on link events.
 - **REST API** with hashed API keys.
-- **QR codes drawn here** — SVG in the panel, PNG to download, and nothing
-  fetched from anyone. Hand one over to a
+- **QR codes drawn here** with PNG and SVG downloads. Hand one over to a
   [QR-Forge](https://github.com/Ulzuhan/qr-forge) instance with its form already
   filled in.
 

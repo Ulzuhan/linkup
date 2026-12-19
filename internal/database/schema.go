@@ -41,6 +41,14 @@ func (db *DB) Migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_links_folder_id ON links(folder_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_links_expires_at ON links(expires_at);`,
 
+		// Personal presentation metadata only. An older binary can continue to
+		// use the same links table and deleting a link also removes its stars.
+		`CREATE TABLE IF NOT EXISTS link_favorites (
+			link_id TEXT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+			user_id TEXT NOT NULL,
+			PRIMARY KEY (link_id, user_id)
+		) WITHOUT ROWID;`,
+
 		`CREATE TABLE IF NOT EXISTS blocked_domains (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			domain TEXT UNIQUE NOT NULL,

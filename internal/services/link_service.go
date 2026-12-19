@@ -48,11 +48,12 @@ var (
 type LinkService struct {
 	// Keep database reads and cache publication ordered with owner mutations.
 	// A click must never republish the snapshot it read before a pause/delete.
-	stateMu  sync.RWMutex
-	db       *database.DB
-	cache    *LinkCache
-	webhooks *WebhookService
-	ownHost  string
+	stateMu     sync.RWMutex
+	libraryUndo map[string]libraryUndo // guarded by stateMu
+	db          *database.DB
+	cache       *LinkCache
+	webhooks    *WebhookService
+	ownHost     string
 }
 
 func NewLinkService(db *database.DB, cache *LinkCache, webhooks *WebhookService, ownHost string) *LinkService {
@@ -117,6 +118,17 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	if req.FolderID != nil {
+		id := strings.TrimSpace(*req.FolderID)
+		req.FolderID = nil
+		if id != "" {
+			var owner string
+			if err := s.db.QueryRow(`SELECT created_by FROM folders WHERE id=?`, id).Scan(&owner); err != nil || owner != createdBy {
+				return nil, nil, fmt.Errorf("folder not found")
+			}
+			req.FolderID = &id
+		}
+	}
 	// 4. Determine slug
 	slug := strings.TrimSpace(req.CustomSlug)
 	if slug != "" {

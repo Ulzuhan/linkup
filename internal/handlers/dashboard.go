@@ -40,7 +40,7 @@ func NewDashboardHandler(
 	}
 }
 
-// React renders its own list from /api/links. Keep the no-script list
+// React renders the current page from /api/library. Keep the no-script list
 // accessible without transferring a second full copy of every collection.
 type dashboardPage struct {
 	Rows                       []models.Link

@@ -5,6 +5,21 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A personal library with favorites, folders, search, status and expiry
+  filters, sorting, pagination and mobile cards in English, Spanish, French
+  and German. Review real cumulative counts and per-variant totals.
+- Select across pages to move, pause or resume eligible links. The last
+  reversible change can be undone while the confirmation is visible.
+  Single-link deletion requires confirmation.
+
+### Upgrade
+
+- The additive `link_favorites` table requires a supervised deployment.
+  Existing links and counters stay in place. See
+  [ADR 0004](docs/decisions/0004-link-library.md) for the migration review.
+
 ## [0.9.3] - 2026-12-18
 
 ### Fixed

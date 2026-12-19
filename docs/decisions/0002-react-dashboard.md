@@ -7,7 +7,7 @@ The language menu updates the document and publishes a locale change without
 navigating away. The public URL example runs entirely in the browser. The
 authenticated editor asks the existing Go endpoint for its actual preview.
 
-React and React DOM are the only runtime packages. TypeScript checks the model
+The dashboard now uses the bundled Lucide icons described in [ADR 0004](0004-link-library.md) alongside React and React DOM. TypeScript checks the model
 and labels. esbuild bundles the app with the production runtime and license
 notices. Keeping the generated asset in Git means the Go build, release
 comparison and container build work without a JavaScript installation. The

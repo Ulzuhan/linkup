@@ -108,6 +108,9 @@ func NewRouter(
 		r.Use(writeLimit)
 		r.Post("/clean-preview", apiHandler.CleanPreview)
 
+		r.Get("/library", apiHandler.Library)
+		r.Post("/library/batch", apiHandler.LibraryBatch)
+
 		// Links
 		r.Get("/links", apiHandler.ListLinks)
 		r.Post("/links", apiHandler.CreateLink)

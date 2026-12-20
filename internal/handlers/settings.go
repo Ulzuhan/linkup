@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -46,48 +45,25 @@ func (h *SettingsHandler) ShowSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flashSuccess := r.URL.Query().Get("success")
-	flashError := r.URL.Query().Get("error")
-	newKeySecret := r.URL.Query().Get("new_key")
-
-	apiKeys, _ := h.apiKeyService.List(session.UserID, session.IsAdmin)
-	domains, _ := h.domainService.List(session.UserID, session.IsAdmin)
-	webhooks, _ := h.webhookService.List(session.UserID, session.IsAdmin)
-
-	data := models.SettingsData{
-		User:          *session,
-		APIKeys:       apiKeys,
-		CustomDomains: domains,
-		Webhooks:      webhooks,
-		PublicHost:    h.cfg.PublicHost,
-		DefaultDomain: h.cfg.DefaultDomain,
-		QRForgeURL:    h.cfg.QRForgeURL,
-		AccountURL:    h.cfg.AccountURL,
-		EnrollURL:     h.cfg.EnrollURL,
-		IsAdmin:       session.IsAdmin,
-		FlashSuccess:  flashSuccess,
-		FlashError:    flashError,
-		NewAPIKey:     newKeySecret,
+	// Avoid placing credentials or webhook addresses in hidden markup.
+	// Each panel fetches its own account-scoped list only when opened.
+	if r.URL.Query().Has("new_key") {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		http.Redirect(w, r, "/settings?tab=api", http.StatusSeeOther)
+		return
 	}
+	h.renderSettings(w, *session, "", "")
+}
 
-	w.WriteHeader(http.StatusOK)
+func (h *SettingsHandler) renderSettings(w http.ResponseWriter, user models.UserSession, secret, kind string) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Robots-Tag", "noindex, noarchive")
 	_ = h.renderer.Render(w, "settings.html", map[string]interface{}{
-		"Title":         "Settings",
-		"Nav":           "settings",
-		"Shell":         "app",
-		"User":          data.User,
-		"APIKeys":       data.APIKeys,
-		"CustomDomains": data.CustomDomains,
-		"Webhooks":      data.Webhooks,
-		"PublicHost":    data.PublicHost,
-		"DefaultDomain": data.DefaultDomain,
-		"QRForgeURL":    data.QRForgeURL,
-		"AccountURL":    data.AccountURL,
-		"EnrollURL":     data.EnrollURL,
-		"IsAdmin":       data.IsAdmin,
-		"FlashSuccess":  data.FlashSuccess,
-		"FlashError":    data.FlashError,
-		"NewAPIKey":     data.NewAPIKey,
+		"Title": "Settings", "Nav": "settings", "Shell": "app", "User": user,
+		"DefaultDomain": h.cfg.DefaultDomain, "QRForgeURL": h.cfg.QRForgeURL,
+		"AccountURL": h.cfg.AccountURL, "EnrollURL": h.cfg.EnrollURL,
+		"OneTimeSecret": secret, "SecretKind": kind,
 	})
 }
 
@@ -99,8 +75,12 @@ func (h *SettingsHandler) CreateAPIKeyForm(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_ = r.ParseForm()
-	name := strings.TrimSpace(r.FormValue("name"))
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if r.ParseForm() != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(r.PostFormValue("name"))
 
 	create := h.apiKeyService.Create
 	if h.cfg.IsOIDCConfigured() {
@@ -108,11 +88,11 @@ func (h *SettingsHandler) CreateAPIKeyForm(w http.ResponseWriter, r *http.Reques
 	}
 	_, secret, err := create(name, session.UserID)
 	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/settings?error=%s", err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/settings?error=1", http.StatusSeeOther)
 		return
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/settings?success=API+key+created+successfully&new_key=%s", secret), http.StatusSeeOther)
+	h.renderSettings(w, *session, secret, "API key")
 }
 
 // CreateDomainForm handles POST /settings/domains
@@ -123,12 +103,16 @@ func (h *SettingsHandler) CreateDomainForm(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_ = r.ParseForm()
-	domain := strings.TrimSpace(r.FormValue("domain"))
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if r.ParseForm() != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	domain := strings.TrimSpace(r.PostFormValue("domain"))
 
 	_, err = h.domainService.Create(domain, session.UserID)
 	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/settings?error=%s", err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/settings?error=1", http.StatusSeeOther)
 		return
 	}
 
@@ -143,22 +127,30 @@ func (h *SettingsHandler) CreateWebhookForm(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	_ = r.ParseForm()
-	url := strings.TrimSpace(r.FormValue("url"))
-	secret := strings.TrimSpace(r.FormValue("secret"))
-	events := r.Form["events"]
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if r.ParseForm() != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	url := strings.TrimSpace(r.PostFormValue("url"))
+	secret := strings.TrimSpace(r.PostFormValue("secret"))
+	events := r.PostForm["events"]
 
 	req := models.CreateWebhookRequest{
 		URL:    url,
 		Secret: secret,
-		Events: events,
+		Events: events, Compact: true,
 	}
 
-	_, err = h.webhookService.Create(req, session.UserID)
+	wh, err := h.webhookService.Create(req, session.UserID)
 	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/settings?error=%s", err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/settings?error=1", http.StatusSeeOther)
 		return
 	}
 
-	http.Redirect(w, r, "/settings?success=Webhook+endpoint+registered+successfully", http.StatusSeeOther)
+	if secret == "" {
+		h.renderSettings(w, *session, wh.Secret, "Webhook signing key")
+		return
+	}
+	http.Redirect(w, r, "/settings?tab=webhooks&success=1", http.StatusSeeOther)
 }

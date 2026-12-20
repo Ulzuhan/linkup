@@ -31,7 +31,7 @@ func (h *APIKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	keys, err := h.apiKeyService.List(session.UserID, session.IsAdmin)
+	keys, err := h.apiKeyService.List(session.UserID, session.IsAdmin && r.URL.Query().Get("scope") != "mine")
 	if err != nil {
 		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -47,7 +47,7 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req models.CreateAPIKeyRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || len(req.Name) > 160 {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
 		return
 	}
@@ -76,7 +76,7 @@ func (h *APIKeyHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := chi.URLParam(r, "id")
-	if err := h.apiKeyService.Delete(id, session.UserID, session.IsAdmin); err != nil {
+	if err := h.apiKeyService.Delete(id, session.UserID, session.IsAdmin && r.URL.Query().Get("scope") != "mine"); err != nil {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

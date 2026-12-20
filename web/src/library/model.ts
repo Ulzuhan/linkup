@@ -60,7 +60,7 @@ export type View = {
   scope: string;
 };
 export type Panel =
-  | { kind: "library" | "filters" | "sort" | "chart" | "import" }
+  | { kind: "library" | "filters" | "sort" | "chart" }
   | { kind: "details" | "qr" | "delete"; item: Link }
   | { kind: "form"; item?: Link; simulate?: boolean }
   | { kind: "folder" | "removeFolder"; folder?: Folder }

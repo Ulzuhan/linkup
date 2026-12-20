@@ -30,7 +30,7 @@ func (h *FolderHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	folders, err := h.folderService.List(session.UserID, session.IsAdmin)
+	folders, err := h.folderService.List(session.UserID, session.IsAdmin && r.URL.Query().Get("scope") != "mine")
 	if err != nil {
 		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

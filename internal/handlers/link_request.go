@@ -119,12 +119,14 @@ func linkStatus(err error) int {
 
 func linkError(w http.ResponseWriter, renderer *web.Renderer, user models.UserSession, qr string, link *models.Link, err error) {
 	code := linkStatus(err)
+	state := ""
 	title, message := "Temporarily unavailable", "Please try again in a moment."
 	switch code {
 	case http.StatusNotFound:
 		title, message = "Link Not Found", "The shortened link you requested does not exist or has been removed."
 	case http.StatusGone:
 		title, message = "Link Expired", link.ExpiryReason()
+		state = link.Availability()
 	default:
 		w.Header().Set("Retry-After", "3")
 	}
@@ -132,7 +134,7 @@ func linkError(w http.ResponseWriter, renderer *web.Renderer, user models.UserSe
 	w.WriteHeader(code)
 	_ = renderer.Render(w, "error.html", map[string]interface{}{
 		"User": user, "Title": title, "Heading": fmt.Sprintf("%d - %s", code, title),
-		"Message": message, "StatusCode": code, "QRForgeURL": qr,
+		"Message": message, "StatusCode": code, "State": state, "QRForgeURL": qr,
 	})
 }
 

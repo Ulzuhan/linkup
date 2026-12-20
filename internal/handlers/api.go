@@ -36,9 +36,15 @@ func NewAPIHandler(
 // Helper to authenticate request via Bearer API key or OIDC session
 func getAuthSession(r *http.Request, authService *services.AuthService, apiKeyService *services.APIKeyService) *models.UserSession {
 	// 1. Check Bearer token
-	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		token := strings.TrimPrefix(authHeader, "Bearer ")
+	if len(r.Header.Values("Authorization")) > 1 {
+		return nil
+	}
+	fields := strings.Fields(r.Header.Get("Authorization"))
+	if len(fields) > 0 && strings.EqualFold(fields[0], "Bearer") {
+		if len(fields) != 2 {
+			return nil
+		}
+		token := fields[1]
 		if apiKeyService != nil {
 			if session, err := apiKeyService.ValidateKey(token); err == nil && session != nil {
 				if authService != nil && authService.AuthorizeAPIKey(r.Context(), session) != nil {
@@ -47,6 +53,8 @@ func getAuthSession(r *http.Request, authService *services.AuthService, apiKeySe
 				return session
 			}
 		}
+		// An explicit, invalid bearer must not turn into a cookie-authenticated write.
+		return nil
 	}
 
 	// 2. Check Cookie Session
@@ -135,11 +143,10 @@ func (h *APIHandler) GetLink(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, link)
 }
 
-// LinkQR handles GET /api/links/{id}/qr.svg and GET /api/links/{id}/qr.png
+// LinkQR returns the current short address and access state, or its PNG/SVG.
 //
-// The QR is drawn here rather than fetched from anywhere: see services/qr.go for
-// why. Authorisation is the same as GetLink — a QR is a picture of a private
-// destination, and handing it out would hand out the destination.
+// Render locally and check the same access as GetLink. The image encodes
+// only the short address. Credentials and destinations never go to a renderer.
 func (h *APIHandler) LinkQR(w http.ResponseWriter, r *http.Request) {
 	session := getAuthSession(r, h.authService, h.apiKeyService)
 	if session == nil {
@@ -167,7 +174,14 @@ func (h *APIHandler) LinkQR(w http.ResponseWriter, r *http.Request) {
 	contenido := shortAddress(h.cfg, dominio, link.Slug)
 
 	// Privado y no público: es el destino de alguien, no un recurso estático.
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if strings.HasSuffix(r.URL.Path, "/qr") {
+		sendJSON(w, http.StatusOK, map[string]any{
+			"short_url": contenido, "has_pin": link.HasPIN, "state": link.Availability(), "expires_at": link.ExpiresAt,
+		})
+		return
+	}
 
 	if strings.HasSuffix(r.URL.Path, ".png") {
 		png, err := services.PNGDeQR(contenido, 512)

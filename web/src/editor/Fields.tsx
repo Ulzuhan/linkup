@@ -98,7 +98,7 @@ function Title() {
   );
 }
 function Basics() {
-  const { t, d, saved, errors, change, lang, item, domains, domainError, legacy, refreshDomains } =
+  const { t, d, saved, errors, change, lang, item } =
     useEditor();
   const host = hostFor(d.domain);
   return (
@@ -127,29 +127,6 @@ function Basics() {
         <Destination code="main" label={t.dest} placeholder={t.newHint} />
         {!saved && (
           <>
-            {domains.length > 0 && (
-              <label className="domain">
-                <span className="label">{legacy.domain}</span>
-                <SelectFrame>
-                  <select value={d.domain} onChange={(e) => change({ domain: e.target.value })}>
-                    <option value="">{hostFor("")}</option>
-                    {domains.map((opt) => (
-                      <option key={opt.id} value={opt.domain}>
-                        {opt.domain}
-                      </option>
-                    ))}
-                  </select>
-                </SelectFrame>
-              </label>
-            )}
-            {domainError && (
-              <p className="error-text" role="alert">
-                {legacy[domainError]}{" "}
-                <button type="button" className="text-btn" onClick={refreshDomains}>
-                  {t.retry}
-                </button>
-              </p>
-            )}
             <label className="alias">
               <span className="label">{t.alias}</span>
               <span className={"input-shell" + (errors.slug ? " error" : "")}>

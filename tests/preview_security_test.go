@@ -77,3 +77,22 @@ func TestPreviewAfterEditingDestination(t *testing.T) {
 		t.Fatal("preview must show the current clean target")
 	}
 }
+
+func TestPreviewHidesLegacyUserInfo(t *testing.T) {
+	router, links, cleanup := setupPublicServerWithLinks(t)
+	defer cleanup()
+	target := "https://example-user:sample-password@archive.example/private-path?keep=yes"
+	if _, _, err := links.Create(models.CreateLinkRequest{URL: target, CustomSlug: "old-address"}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, router, "/preview/old-address")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `data-destination="archive.example"`) ||
+		!strings.Contains(rec.Body.String(), `data-host-only="true"`) {
+		t.Fatal("the legacy address should show the host")
+	}
+	for _, hidden := range []string{"example-user", "sample-password", "private-path", "keep=yes"} {
+		if strings.Contains(rec.Body.String(), hidden) {
+			t.Fatal("preview exposed URL details")
+		}
+	}
+}

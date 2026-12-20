@@ -66,7 +66,7 @@ func NewRouter(
 
 	// Handlers
 	authHandler := NewAuthHandler(cfg, authService)
-	dashboardHandler := NewDashboardHandler(cfg, linkService, domainService, folderService, authService, renderer)
+	dashboardHandler := NewDashboardHandler(cfg, linkService, authService, renderer)
 	settingsHandler := NewSettingsHandler(cfg, authService, apiKeyService, domainService, webhookService, renderer)
 	redirectHandler := NewRedirectHandler(cfg, linkService, routerEngine, renderer, authService, apiKeyService)
 	pinHandler := NewPinHandler(cfg, linkService, renderer, authService, apiKeyService)
@@ -118,13 +118,17 @@ func NewRouter(
 		r.Get("/links", apiHandler.ListLinks)
 		r.Post("/links", apiHandler.CreateLink)
 		r.Get("/links/{id}", apiHandler.GetLink)
+		r.Get("/links/{id}/qr", apiHandler.LinkQR)
 		r.Get("/links/{id}/qr.svg", apiHandler.LinkQR)
 		r.Get("/links/{id}/qr.png", apiHandler.LinkQR)
 		r.Patch("/links/{id}", apiHandler.UpdateLink)
 		r.Delete("/links/{id}", apiHandler.DeleteLink)
 
 		// Bulk CSV
-		r.Post("/links/bulk-import", bulkHandler.BulkImport)
+		r.Post("/links/bulk-import", bulkHandler.Import(""))
+		r.With(middleware.Compress(4, "application/json")).Post("/links/bulk-import/preview", bulkHandler.Import("preview"))
+		r.Post("/links/bulk-import/confirm", bulkHandler.Import("confirm"))
+		r.Post("/links/bulk-import/undo", bulkHandler.Import("undo"))
 		r.Get("/links/export", bulkHandler.ExportCSV)
 
 		// Domains
@@ -146,6 +150,7 @@ func NewRouter(
 		// Webhooks
 		r.Get("/webhooks", webhookHandler.List)
 		r.Post("/webhooks", webhookHandler.Create)
+		r.Patch("/webhooks/{id}", webhookHandler.Update)
 		r.Delete("/webhooks/{id}", webhookHandler.Delete)
 	})
 
@@ -202,6 +207,9 @@ func Recoverer(renderer *web.Renderer, cfg *config.Config) func(http.Handler) ht
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
+					if rec == http.ErrAbortHandler {
+						panic(rec)
+					}
 					log.Printf("[PANIC] %s %s\n%s", r.Method, routePattern(r), debug.Stack())
 					if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 						w.Header().Set("Content-Type", "application/json; charset=utf-8")

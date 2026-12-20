@@ -8,7 +8,7 @@
       {{if .HasPIN}}<span class="badge" data-tone="accent"><svg aria-hidden="true"><use href="#i-lock"/></svg>PIN protected</span>{{end}}
       {{if .StrippedParams}}<span class="badge" data-tone="accent"><svg aria-hidden="true"><use href="#i-scissors"/></svg>{{len .StrippedParams}} tracking {{if eq (len .StrippedParams) 1}}parameter{{else}}parameters{{end}} cut</span>{{end}}
     </div>
-    <p class="dl-lede">{{if .Limited}}The full address stays hidden. Continuing uses one click.{{else}}Only continuing counts as a click.{{end}} Routing rules may change the destination.</p>
+    <p class="dl-lede">{{if .HostOnly}}The full address stays hidden. Continuing uses one click.{{else}}Only continuing counts as a click.{{end}} Routing rules may change the destination.</p>
   </div>
 
   <dl class="meta">
@@ -17,10 +17,10 @@
       <dd class="mono">{{.BaseDomain}}/{{.Slug}}</dd>
     </div>
     <div>
-      <dt><svg aria-hidden="true"><use href="#i-arrow-right"/></svg>{{if .Limited}}Main domain{{else}}Goes to{{end}}</dt>
-      <dd class="mono dest-cell"><span class="dest-text">{{.CleanURL}}</span>{{if not .Limited}}<button type="button" class="btn btn-ghost btn-icon-sm copy-btn" data-copy="{{.CleanURL}}" aria-label="Copy the destination" title="Copy the destination"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>{{end}}</dd>
+      <dt><svg aria-hidden="true"><use href="#i-arrow-right"/></svg>{{if .HostOnly}}Main domain{{else}}Goes to{{end}}</dt>
+      <dd class="mono dest-cell"><span class="dest-text">{{.CleanURL}}</span>{{if not .HostOnly}}<button type="button" class="btn btn-ghost btn-icon-sm copy-btn" data-copy="{{.CleanURL}}" aria-label="Copy the destination" title="Copy the destination"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>{{end}}</dd>
     </div>
-    {{if not .Limited}}
+    {{if not .HostOnly}}
     <div>
       <dt><svg aria-hidden="true"><use href="#i-scissors"/></svg>Cut on the way</dt>
       <dd>{{if .StrippedParams}}<span class="strip-badges">{{range .StrippedParams}}<span class="q q-strip">{{.}}</span>{{end}}</span>{{else}}<span class="muted">No known tracking parameters were removed from this destination.</span>{{end}}</dd>
@@ -44,7 +44,7 @@
     {{else}}
     <a href="/{{.Slug}}?direct=true" class="btn btn-primary btn-lg">Continue to destination<svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
     {{end}}
-    {{if .QRForgeURL}}<a href="{{.QRForgeLink}}" target="_blank" rel="noopener" class="btn btn-secondary btn-icon-lg" aria-label="QR code in QR-Forge" title="QR code in QR-Forge"><svg aria-hidden="true"><use href="#i-qr"/></svg></a>{{end}}
+    {{if .QRForgeURL}}<a href="{{.QRForgeLink}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-icon-lg" aria-label="QR code in QR-Forge" title="QR code in QR-Forge"><svg aria-hidden="true"><use href="#i-qr"/></svg></a>{{end}}
   </div>
   <p class="dl-fine">LinkUp counts redirects without identifying visitors.</p>
   {{end}}

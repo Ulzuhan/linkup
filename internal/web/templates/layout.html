@@ -19,6 +19,8 @@
   {{if eq .Screen "dashboard"}}<link rel="stylesheet" href="/static/css/library.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/editor.css?v={{.AssetVersion}}">{{end}}
   {{if eq .Screen "analytics"}}<link rel="stylesheet" href="/static/css/analytics.css?v={{.AssetVersion}}">{{end}}
+  {{if eq .Screen "settings"}}<link rel="stylesheet" href="/static/css/settings.css?v={{.AssetVersion}}">{{end}}
+  {{if or (eq .Screen "pin") (eq .Screen "error") (eq .Screen "preview")}}<link rel="stylesheet" href="/static/css/visitor.css?v={{.AssetVersion}}">{{end}}
   <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
 </head>
 <body>
@@ -98,11 +100,17 @@
     data-domain="{{.DefaultDomain}}" data-enroll="{{.EnrollURL}}" data-forge="{{.QRForgeURL}}"
     {{if .AccountSessionURL}}data-session-url="{{.AccountSessionURL}}"{{end}}
     {{if .Slug}}data-slug="{{.Slug}}"{{end}}
-    {{if eq .Screen "pin"}}data-error="{{.Error}}"{{end}}
-    {{if eq .Screen "error"}}data-code="{{.StatusCode}}" data-reason="{{.Message}}"{{end}}
-    {{if eq .Screen "preview"}}data-destination="{{.CleanURL}}" data-limited="{{.Limited}}" data-stripped="{{join ", " .StrippedParams}}"
+    {{if eq .Screen "pin"}}data-error="{{.Error}}" data-retry="{{.Retry}}"{{end}}
+    {{if eq .Screen "error"}}data-code="{{.StatusCode}}" data-state="{{.State}}" data-reason="{{.Message}}"{{end}}
+    {{if eq .Screen "preview"}}data-routed="{{.Routed}}" data-destination="{{.CleanURL}}" data-limited="{{.Limited}}" data-host-only="{{.HostOnly}}" data-stripped="{{join ", " .StrippedParams}}"
       data-expired="{{.IsExpired}}" data-reason="{{.ExpiryReason}}" data-qr="{{.QRForgeLink}}" data-base="{{.BaseDomain}}"{{end}}>
-    <noscript>{{template "content" .}}</noscript>
+    {{if .OneTimeSecret}}
+    <section class="container-sm dl"><div class="card card-pad">
+      <h1>{{.SecretKind}}</h1><p>Save this value now. You will only see it once.</p>
+      <textarea rows="3" aria-label="{{.SecretKind}}" readonly>{{.OneTimeSecret}}</textarea>
+      <p><a class="btn btn-primary" href="/settings">Return to settings</a></p>
+    </div></section>
+    {{else}}<noscript>{{template "content" .}}</noscript>{{end}}
   </main>
 
   <footer class="ftr">
@@ -131,6 +139,8 @@
   </footer>
 
   {{if eq .Screen "analytics"}}<script src="/static/js/analytics.js?v={{.AssetVersion}}"></script>
+  {{else if eq .Screen "settings"}}{{if not .OneTimeSecret}}<script src="/static/js/settings.js?v={{.AssetVersion}}"></script>{{end}}
+  {{else if or (eq .Screen "pin") (eq .Screen "error") (eq .Screen "preview")}}<script src="/static/js/visitor.js?v={{.AssetVersion}}"></script>
   {{else}}<script src="/static/js/app.js?v={{.AssetVersion}}"></script>{{end}}
 </body>
 </html>

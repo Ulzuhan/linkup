@@ -3102,20 +3102,20 @@ html[data-theme="light"] .library dialog::backdrop {
   font-size: 13px;
   font-weight: 540;
 }
-.library .rail-tools button {
+.library .rail-tools a:first-child {
   margin-right: auto;
 }
 .library .rail-tools :is(button, a):hover {
   background: var(--hover);
   color: var(--accent);
 }
-.library .rail-tools button span {
+.library .rail-tools a:first-child span {
   white-space: normal;
   text-align: left;
   overflow-wrap: normal;
   line-height: 1.2;
 }
-.library .rail-tools button {
+.library .rail-tools a:first-child {
   min-width: 0;
   justify-content: flex-start;
 }
@@ -3272,3 +3272,35 @@ html[data-theme="light"] .library .logo.initial {
   width: 100%;
   margin-top: 12px;
 }
+
+/* The editor and library share one status-aware print panel. */
+.library .qr-share{display:flex;align-items:center;flex-direction:column;gap:13px;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere}
+.library .qr-loading{min-height:265px;display:grid;place-items:center;color:var(--sub)}
+.library .qr-share :is(.qr-paper,.qr-flags,.qr-downloads,.qr-address,.qr-forge a,.qr-forge label){display:flex;align-items:center;gap:10px}
+.library .qr-share .qr-paper{width:100%;background-image:radial-gradient(var(--line2) .8px,transparent .9px);background-size:14px 14px;background-position:center;border-radius:12px;padding:10px 0;justify-content:center}
+.library .qr-paper img{background:#fff;border-radius:12px;border:6px solid #fff;width:min(215px,93%);height:auto;aspect-ratio:1;box-shadow:0 7px 24px #0002}
+.library .qr-share .qr-address{justify-content:space-between;text-align:left;width:100%;background:var(--quiet);border:1px solid var(--line);border-radius:11px;padding:10px 9px 10px 14px}
+.library .qr-address small{display:block;color:var(--muted);font-size:11.5px;font-weight:500;margin-bottom:3px}
+.library .qr-address code{font:510 13px/1.55 var(--mono);color:var(--text);overflow-wrap:anywhere}
+.library .qr-address .icon-btn{color:var(--accent);flex:none}
+.library .qr-share .qr-flags{flex-wrap:wrap;justify-content:center;gap:6px 12px}
+.library .qr-flags>span:not(.status){display:inline-flex;align-items:center;color:var(--sub);font-size:12px;gap:5px}
+.library .qr-share p,.library .link-editor .qr-share p{color:var(--sub);font-size:13px;line-height:1.5;margin:0}
+.library .qr-share p.qr-warn,.library .link-editor .qr-share p.qr-warn{display:flex;gap:7px;color:var(--amber);text-align:left}
+.library .qr-share .qr-warn svg{flex:none;margin-top:2px}
+.library .qr-share .qr-downloads{width:100%;justify-content:center}
+.library .qr-share .qr-downloads a{flex:1;min-height:43px;display:flex;align-items:center;gap:8px;justify-content:center;border-radius:10px;font-size:14px;font-weight:600}
+.library .qr-share .qr-downloads .primary{color:var(--button-ink);background:var(--button)}
+.library .qr-share .qr-downloads .secondary{color:var(--text);background:var(--quiet);border:1px solid var(--line2)}
+.library .qr-share .qr-downloads a:hover{filter:brightness(1.08);border-color:var(--accent)}
+.library .qr-forge{border-top:1px solid var(--line);padding-top:11px;width:100%;text-align:left}
+.library .qr-share .qr-forge a{min-height:40px;color:var(--text);font-size:14px;font-weight:610}
+.library .qr-share .qr-forge a svg{flex:none}
+.library .qr-share .qr-forge a>span{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.library .qr-share .qr-forge a>svg:last-child{margin-left:auto;color:var(--muted)}
+.library .qr-share .qr-forge a:hover,.library .qr-share .qr-forge a:hover>svg:last-child{color:var(--accent)}
+.library .qr-share .qr-forge p{margin:6px 0;color:var(--muted);font-size:12.5px}
+.library .qr-share .qr-forge label{min-height:32px;color:var(--sub);font-size:12.5px;cursor:pointer;gap:8px}
+.library .qr-share .qr-forge input[type=checkbox]{margin:0;width:16px;height:16px;appearance:auto;flex:none;accent-color:var(--accent)}
+@media(max-height:765px){.library .qr-paper img{width:166px}.library .qr-share{gap:9px}}
+@media(max-width:450px){.library .qr-paper img{width:min(180px,94%)}.library .qr-share .qr-forge label{min-height:43px}}

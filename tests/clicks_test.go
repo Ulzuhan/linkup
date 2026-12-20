@@ -119,6 +119,13 @@ func TestParallelPINAttemptsShareOneBudget(t *testing.T) {
 	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
 		t.Fatal("locked PIN allowed a comparison")
 	}
+	locked := get(t, router, "/pin/"+link.Slug)
+	wait := locked.Header().Get("Retry-After")
+	if locked.Code != http.StatusTooManyRequests || wait == "" ||
+		!strings.Contains(locked.Body.String(), `data-retry="`+wait+`"`) ||
+		strings.Contains(locked.Body.String(), "site.example") {
+		t.Fatal("refreshing the PIN form must reflect the same lock without disclosing the target")
+	}
 	stored, err := svc.GetByID(link.ID)
 	if err != nil || stored.ClickCount != 0 || stored.LastClickedAt != nil {
 		t.Fatal("failed PIN attempt spent a click")

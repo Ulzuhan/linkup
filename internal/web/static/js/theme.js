@@ -72,7 +72,7 @@
         uiPreference("lang", root.lang);
     }
     else if (explicitLang && languages.includes(explicitLang) &&
-        (publicRoot || host === "trippanel" && url.pathname === "/demo" ||
+        (publicRoot || host === "linkup" && url.pathname === "/settings" || host === "trippanel" && url.pathname === "/demo" ||
             url.hostname === "account.kaicorplabs.com" || review && url.port === "4361")) {
         uiPreference("lang", explicitLang);
     }

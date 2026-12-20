@@ -4,7 +4,7 @@
 static binary, no telemetry.
 
 [![CI](https://github.com/Ulzuhan/linkup/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulzuhan/linkup/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Most shorteners are surveillance with a convenience feature attached: they log
@@ -58,10 +58,12 @@ promise above worthless, so there isn't one.
   not open a destination or consume a click. Retired variant counts remain
   visible in the library. [ADR 0005](docs/decisions/0005-destination-editor.md)
   covers routing priority, PIN simulation and the additive database change.
-- **Multiple domains** from one instance.
+- **One default host** in the editor and transfers. Existing addresses
+  on previously configured domains keep their original routing.
 - **Destination preview** at `/preview/<slug>`. A live, open link shows the
-  main target. A click-limited link shows the host only. A PIN still gates
-  access and an ended link hides the destination.
+  main target. A click limit or legacy URL credentials restrict the preview
+  to the host. A PIN gates access. Paused, expired and spent links have
+  distinct recovery advice and hide the destination.
 - **Personal library** with favorites, folders and search by title, tag,
   short address or destination. Press `/` to search. Choose 25, 50 or 100
   rows per page. The same controls work on mobile.
@@ -73,13 +75,51 @@ promise above worthless, so there isn't one.
 - **Personal analytics** for a link, a folder, favorites or all your links.
   Compare 7, 30 or 90 complete UTC days, inspect changes in A/B allocation
   and download the daily series, matching links or variant counts as CSV.
-- **Bulk import and export** as CSV. The library exports your own links.
-  [ADR 0004](docs/decisions/0004-link-library.md) covers the API and upgrade.
-- **Signed webhooks** (HMAC-SHA256) on link events.
-- **REST API** with hashed API keys.
-- **QR codes drawn here** with PNG and SVG downloads. Hand one over to a
-  [QR-Forge](https://github.com/Ulzuhan/qr-forge) instance with its form already
-  filled in.
+- **Reviewed CSV transfers** with header detection, folder selection,
+  duplicate and alias checks, previews and a short undo window.
+- **Personal settings** in English, Spanish, French and German. Manage
+  hashed API keys and signed webhook subscriptions, rotate a signing key,
+  review delivery attempts or pause a recipient.
+- **Local PNG and SVG codes** encode the short address. Opening
+  [QR-Forge](https://github.com/Ulzuhan/qr-forge) carries that address into a
+  static design. Sending a library title requires a separate choice.
+
+## Transferring links
+
+Open `/settings?tab=import` from the library. Try the example or choose a
+UTF-8 CSV with headers. LinkUp reads commas, semicolons and tabs. The file
+limit is 10 MiB, with up to 10,000 records, 64 columns and 50 selected
+PIN-protected links per batch. Always check column assignments, especially
+when importing files from other tools.
+
+```csv
+target_url,slug,title,max_clicks,expires_at,pin,status
+https://example.org/docs,guide,Guide,150,,,active
+https://example.org/archive,archive,Past events,,,,paused
+```
+
+The preview checks the upload on the server. It leaves links unchanged.
+Correct an alias, exclude rows or download the issues by record number.
+Cleaned destinations already in this account or file are skipped by default.
+Allow repeated destinations explicitly when needed. An existing slug cannot
+be replaced. Confirmation creates the selected eligible rows together. If a
+response is lost, retry from the same review. Undo is available for five
+minutes for untouched, unvisited links without favorites. A process restart
+invalidates pending reviews and undo. Check your library before starting over.
+
+Use `/settings?tab=export` to select a folder or your whole library.
+
+- **Portable** includes default-host destinations, routing rules, tags,
+  paused state, expiry and remaining click allowance. It omits PIN values,
+  favorite flags and click history. Add a fresh `pin` column for protected
+  rows or leave them excluded. Ended links stay excluded on import.
+- **Statistics** includes aliases, counts, state and times. It omits titles,
+  original addresses and destinations. Treat even a short alias as private
+  if possession of the link grants access.
+
+Keep files confidential. Deleting an imported link cannot recall a notification
+already sent. [The API and delivery guide](docs/decisions/0007-transfers-and-integrations.md)
+describes retry, compatibility, signing and privacy limits.
 
 ## Reading your reports
 
@@ -155,7 +195,7 @@ exact LRU lookup ── miss ──▶ SQLite lookup
 check access and choose route ──▶ conditional SQLite write ──▶ 301/302
 ```
 
-- **Backend:** Go 1.25 with `chi`, no CGO.
+- **Backend** uses Go 1.26 or later with `chi`. The release build uses Go 1.27.5 without CGO.
 - **Storage:** SQLite in WAL mode, pure-Go driver.
 - **Dashboard** uses React and TypeScript over the Go JSON API. The shared navigation,
   templates, scripts and fonts ship in the Go binary through `embed.FS`.
@@ -206,7 +246,7 @@ setup and the hardening the compose file already applies.
 | `LINKUP_REQUIRED_GROUP` | Current UserInfo group required for all authenticated access | `""` |
 | `LINKUP_ADMIN_USERS` | Username fallback. Ignored when a group is set | `""` |
 | `LINKUP_ALLOW_PRIVATE_TARGETS` | Allow shortening to reserved ranges. Off by default | `false` |
-| `LINKUP_QRFORGE_URL` | QR-Forge instance for QR generation | `""` |
+| `LINKUP_QRFORGE_URL` | QR-Forge handoff destination | `https://qr.kaicorplabs.com` |
 | `LINKUP_DEV_MODE` | Local development only. See the warning above | `false` |
 
 ## Security

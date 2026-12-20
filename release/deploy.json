@@ -1,1 +1,1 @@
-{"deploy": "manual", "reason": "Review daily click aggregates, measurement coverage, A/B revisions, 180-day detail retention and same-database return to v0.11.0 before activation."}
+{"deploy":"manual","reason":"Review CSV transfers, webhook privacy and in-memory delivery limits, and verify same-database return to v0.12.0 with daily counters and revocations intact."}

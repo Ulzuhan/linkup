@@ -40,34 +40,30 @@ type Link struct {
 	UpdatedAt int64 `json:"updated_at"`
 }
 
-func (l *Link) IsExpired() bool {
-	if !l.IsActive {
-		return true
+func (l *Link) Availability() string {
+	switch {
+	case !l.IsActive:
+		return "paused"
+	case l.ExpiresAt != nil && *l.ExpiresAt > 0 && time.Now().Unix() >= *l.ExpiresAt:
+		return "expired"
+	case l.MaxClicks != nil && *l.MaxClicks > 0 && l.ClickCount >= *l.MaxClicks:
+		return "spent"
+	default:
+		return "active"
 	}
-	if l.ExpiresAt != nil && *l.ExpiresAt > 0 {
-		if time.Now().Unix() >= *l.ExpiresAt {
-			return true
-		}
-	}
-	if l.MaxClicks != nil && *l.MaxClicks > 0 {
-		if l.ClickCount >= *l.MaxClicks {
-			return true
-		}
-	}
-	return false
 }
-
+func (l *Link) IsExpired() bool { return l.Availability() != "active" }
 func (l *Link) ExpiryReason() string {
-	if !l.IsActive {
+	switch l.Availability() {
+	case "paused":
 		return "This link has been deactivated by its owner."
-	}
-	if l.ExpiresAt != nil && *l.ExpiresAt > 0 && time.Now().Unix() >= *l.ExpiresAt {
+	case "expired":
 		return "This link has expired based on its scheduled time limit."
-	}
-	if l.MaxClicks != nil && *l.MaxClicks > 0 && l.ClickCount >= *l.MaxClicks {
+	case "spent":
 		return "This link has self-destructed after reaching its maximum click budget."
+	default:
+		return ""
 	}
-	return ""
 }
 
 type CreateLinkRequest struct {

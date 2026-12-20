@@ -167,10 +167,6 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		title = slug
 	}
 
-	tagsJSON, _ := json.Marshal(req.Tags)
-	localeJSON, _ := json.Marshal(routes)
-	variantsJSON, _ := json.Marshal(variants)
-
 	now := time.Now().Unix()
 	link := &models.Link{
 		ID:            uuid.New().String(),
@@ -197,33 +193,13 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		UpdatedAt:     now,
 	}
 
-	query := `INSERT INTO links (
-		id, slug, domain, target_url, original_url, title, folder_id, tags, pin_hash, redirect_type, 
-		expires_at, max_clicks, click_count, created_by, is_active, ios_url, android_url, locale_routing, ab_variants, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, nil, err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(query,
-		link.ID, link.Slug, link.Domain, link.TargetURL, link.OriginalURL, link.Title,
-		link.FolderID, string(tagsJSON), link.PinHash, link.RedirectType, link.ExpiresAt, link.MaxClicks,
-		link.ClickCount, link.CreatedBy, 1, link.IOSURL, link.AndroidURL, string(localeJSON), string(variantsJSON),
-		link.CreatedAt, link.UpdatedAt,
-	)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to save link to database: %w", err)
-	}
-
-	if _, err = tx.Exec(`INSERT INTO link_measurement(link_id,started_at,accounted) VALUES(?,?,0)`, link.ID, link.CreatedAt); err != nil {
+	if err = insertLinks(tx, []*models.Link{link}); err != nil {
 		return nil, nil, err
-	}
-	if len(variants) > 0 {
-		if err = database.ReplaceSplit(tx, link.ID, now, variants); err != nil {
-			return nil, nil, err
-		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, nil, err
@@ -544,7 +520,7 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 	localeJSON, _ := json.Marshal(link.LocaleRouting)
 	variantsJSON, _ := json.Marshal(link.ABVariants)
 
-	query := `UPDATE links SET target_url = ?, title = ?, folder_id = ?, tags = ?, pin_hash = ?, 
+	query := `UPDATE links SET target_url = ?, title = ?, folder_id = ?, tags = ?, pin_hash = ?,
 		expires_at = ?, max_clicks = ?, is_active = ?, ios_url = ?, android_url = ?, locale_routing = ?, ab_variants = ?, redirect_type = ?, updated_at = ? WHERE id = ?`
 	activeInt := 0
 	if link.IsActive {
@@ -765,6 +741,47 @@ func (s *LinkService) checkDomainBlocked(targetURL string) error {
 	_ = s.db.QueryRow(query, domain).Scan(&count)
 	if count > 0 {
 		return fmt.Errorf("destination domain '%s' has been quarantined by policy", domain)
+	}
+	return nil
+}
+
+// A batch and a single create use the same writes, in the same transaction.
+// Group forty records per statement (840 parameters, below SQLite's historic
+// limit of 999) to spend less time blocking unrelated redirects.
+func insertLinks(tx *sql.Tx, links []*models.Link) error {
+	const columns = `INSERT INTO links (
+		id, slug, domain, target_url, original_url, title, folder_id, tags, pin_hash, redirect_type,
+		expires_at, max_clicks, click_count, created_by, is_active, ios_url, android_url, locale_routing, ab_variants, created_at, updated_at
+	) VALUES `
+	const row = `(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+	const measure = `INSERT INTO link_measurement(link_id,started_at,accounted) VALUES `
+	for group := range slices.Chunk(links, 40) {
+		args := make([]any, 0, len(group)*21)
+		stamps := make([]any, 0, len(group)*2)
+		for _, link := range group {
+			tags, _ := json.Marshal(link.Tags)
+			locales, _ := json.Marshal(link.LocaleRouting)
+			variants, _ := json.Marshal(link.ABVariants)
+			args = append(args,
+				link.ID, link.Slug, link.Domain, link.TargetURL, link.OriginalURL, link.Title,
+				link.FolderID, string(tags), link.PinHash, link.RedirectType, link.ExpiresAt, link.MaxClicks,
+				link.ClickCount, link.CreatedBy, link.IsActive, link.IOSURL, link.AndroidURL, string(locales), string(variants),
+				link.CreatedAt, link.UpdatedAt)
+			stamps = append(stamps, link.ID, link.CreatedAt)
+		}
+		if _, err := tx.Exec(columns+row+strings.Repeat(","+row, len(group)-1), args...); err != nil {
+			return fmt.Errorf("failed to save link to database: %w", err)
+		}
+		if _, err := tx.Exec(measure+"(?,?,0)"+strings.Repeat(",(?,?,0)", len(group)-1), stamps...); err != nil {
+			return err
+		}
+		for _, link := range group {
+			if len(link.ABVariants) > 0 {
+				if err := database.ReplaceSplit(tx, link.ID, link.CreatedAt, link.ABVariants); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

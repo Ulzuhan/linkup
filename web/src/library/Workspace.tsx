@@ -1,6 +1,5 @@
 import { noSelection, batchOf, type Selection } from "./selection";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Import } from "../Settings";
 import { useText } from "../ui";
 import { status } from "../model";
 import { CheckCircle2, AlertCircle, X, RotateCcw } from "lucide-react";
@@ -391,15 +390,6 @@ export function Workspace() {
       </div>
       {layer?.kind === "form" ? (
         <Editor item={layer.item} guard={editorGuard} simulate={layer.simulate} />
-      ) : layer?.kind === "import" ? (
-        <Import
-          close={close}
-          reload={() => {
-            setSel(noSelection);
-            rendered.current = "";
-            reload((r) => r + 1);
-          }}
-        />
       ) : layer ? (
         <Dialog panel={layer} nested={stack.length > 1}>
           {toast}

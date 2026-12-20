@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/Ulzuhan/linkup/internal/config"
 	"github.com/Ulzuhan/linkup/internal/models"
@@ -116,11 +117,13 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	var stripped []string
 	cleanURL := link.TargetURL
 	limited := link.MaxClicks != nil && *link.MaxClicks > 0
-	if limited {
-		// Showing a full, copyable URL would bypass the click budget.
-		// Omit credentials, path, query and fragment even from the HTML.
+	parsed, parseErr := url.Parse(link.TargetURL)
+	hostOnly := limited || parseErr != nil || parsed.User != nil
+	if hostOnly {
+		// Never put user info from an old URL or a click-limited target
+		// in markup, clipboard data or a prefetchable link.
 		cleanURL = ""
-		if parsed, parseErr := url.Parse(link.TargetURL); parseErr == nil {
+		if parseErr == nil {
 			cleanURL = parsed.Host
 		}
 	} else if original, removed, _ := services.CleanURL(link.OriginalURL, h.cfg.PublicHost); original == link.TargetURL {
@@ -128,7 +131,7 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		stripped = removed
 	}
 	// La intención, no un parámetro suelto: QR-Forge abre el formulario con la
-	// URL y el título puestos y en modo estático. El contrato está en su README.
+	// URL corta en modo estático. El título de la biblioteca es privado.
 	//
 	// Y se manda la URL CORTA, no el destino, que es lo que llevaba antes. Un
 	// QR del destino se salta a LinkUp: no cuenta el clic y deja de poder
@@ -140,15 +143,10 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	}
 	urlCorta := shortAddress(h.cfg, dominioQR, link.Slug)
 
-	tituloQR := link.Title
-	if tituloQR == "" || limited {
-		tituloQR = link.Slug
+	qrForgeLink := ""
+	if h.cfg.QRForgeURL != "" {
+		qrForgeLink = fmt.Sprintf("%s/new?url=%s&from=linkup", strings.TrimSuffix(h.cfg.QRForgeURL, "/"), url.QueryEscape(urlCorta))
 	}
-	qrForgeLink := fmt.Sprintf("%s/new?url=%s&title=%s&from=linkup",
-		h.cfg.QRForgeURL,
-		url.QueryEscape(urlCorta),
-		url.QueryEscape(tituloQR),
-	)
 
 	data := models.PublicPreviewData{
 		Slug:           link.Slug,
@@ -168,6 +166,8 @@ func (h *RedirectHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		"Slug":           data.Slug,
 		"CleanURL":       data.CleanURL,
 		"Limited":        limited,
+		"HostOnly":       hostOnly,
+		"Routed":         link.IOSURL != "" || link.AndroidURL != "" || len(link.LocaleRouting) > 0 || len(link.ABVariants) > 0,
 		"StrippedParams": data.StrippedParams,
 		"HasPIN":         data.HasPIN,
 		"IsExpired":      data.IsExpired,

@@ -5,6 +5,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-20
+
 ### Added
 
 - A four-language settings area, reviewed CSV import with remapping and

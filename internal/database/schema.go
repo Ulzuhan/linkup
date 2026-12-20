@@ -58,6 +58,33 @@ func (db *DB) Migrate() error {
 			PRIMARY KEY (link_id, name)
 		) WITHOUT ROWID;`,
 
+		// Analytics is additive. Existing totals, timestamps and archived
+		// names stay on their original rows, including across a binary return.
+		`CREATE TABLE IF NOT EXISTS link_measurement (
+			link_id TEXT PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
+			started_at INTEGER NOT NULL,
+			accounted INTEGER NOT NULL
+		) WITHOUT ROWID;`,
+		`CREATE TABLE IF NOT EXISTS link_splits (
+			link_id TEXT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+			revision INTEGER NOT NULL CHECK (revision > 0),
+			started_at INTEGER NOT NULL,
+			ended_at INTEGER,
+			weights TEXT NOT NULL,
+			PRIMARY KEY (link_id, revision)
+		) WITHOUT ROWID;`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_link_splits_active ON link_splits(link_id) WHERE ended_at IS NULL;`,
+		`CREATE TABLE IF NOT EXISTS link_daily_clicks (
+			link_id TEXT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+			day INTEGER NOT NULL CHECK (day % 86400 = 0),
+			revision INTEGER NOT NULL,
+			variant TEXT NOT NULL,
+			click_count INTEGER NOT NULL CHECK (click_count > 0 AND typeof(click_count) = 'integer'),
+			CHECK ((revision = 0 AND variant = '') OR (revision > 0 AND variant <> '')),
+			PRIMARY KEY (link_id, day, revision, variant)
+		) WITHOUT ROWID;`,
+		`CREATE INDEX IF NOT EXISTS idx_link_daily_retention ON link_daily_clicks(day);`,
+
 		`CREATE TABLE IF NOT EXISTS blocked_domains (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			domain TEXT UNIQUE NOT NULL,
@@ -108,11 +135,19 @@ func (db *DB) Migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_webhooks_user ON webhooks(user_id);`,
 	}
 
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, query := range queries {
-		if _, err := db.Exec(query); err != nil {
+		if _, err := tx.Exec(query); err != nil {
 			return fmt.Errorf("migration query failed (%s): %w", query, err)
 		}
 	}
 
-	return nil
+	if err := startMeasurement(tx); err != nil {
+		return fmt.Errorf("start daily counts: %w", err)
+	}
+	return tx.Commit()
 }

@@ -1,0 +1,9 @@
+{{define "content"}}
+<section class="container dash">
+  <h1>LinkUp</h1>
+  {{if eq .Lang "es"}}<p lang="es">Activa JavaScript para consultar las estadísticas. <a href="/">Mis enlaces</a></p>
+  {{else if eq .Lang "fr"}}<p lang="fr">Activez JavaScript pour consulter les statistiques. <a href="/">Mes liens</a></p>
+  {{else if eq .Lang "de"}}<p lang="de">Aktiviere JavaScript für die Statistiken. <a href="/">Meine Links</a></p>
+  {{else}}<p>Enable JavaScript to view analytics. <a href="/">My links</a></p>{{end}}
+</section>
+{{end}}

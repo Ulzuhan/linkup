@@ -10,6 +10,7 @@ MODULE = runpy.run_path(str(ROOT / "scripts/image-rehearsal.py"))
 schema = MODULE["schema"]
 OLD = MODULE["PRE_LIBRARY_SOURCE"]
 PRE_EDITOR = MODULE["PRE_EDITOR_SOURCE"]
+PRE_ANALYTICS = MODULE["PRE_ANALYTICS_SOURCE"]
 
 
 class ImageSchema(unittest.TestCase):
@@ -20,6 +21,27 @@ class ImageSchema(unittest.TestCase):
             db.execute(statement)
         return db
 
+    def omit_analytics(self, db):
+        for name in ("link_daily_clicks", "link_splits", "link_measurement"):
+            db.execute("DROP TABLE " + name)
+
+    def test_analytics_review_is_not_a_general_schema_exception(self):
+        db = self.database()
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_ANALYTICS)
+        db.execute("DROP INDEX idx_link_daily_retention")
+        for initial in (None, PRE_ANALYTICS, PRE_EDITOR, OLD, "f" * 40):
+            with self.assertRaises(ValueError):
+                schema(db, initial_source=initial)
+        self.omit_analytics(db)
+        schema(db, initial_source=PRE_ANALYTICS)
+        for initial in (None, PRE_EDITOR, OLD, "f" * 40):
+            with self.assertRaises(ValueError):
+                schema(db, initial_source=initial)
+        db.execute("ALTER TABLE links ADD COLUMN other INTEGER")
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_ANALYTICS)
+
     def test_only_the_verified_predecessor_initially_lacks_favorites(self):
         db = self.database()
         schema(db)
@@ -28,6 +50,7 @@ class ImageSchema(unittest.TestCase):
             schema(db, initial_source=OLD)
         with self.assertRaises(ValueError):
             schema(db, initial_source=PRE_EDITOR)
+        self.omit_analytics(db)
         db.execute("DROP TABLE link_variant_history")
         schema(db, initial_source=PRE_EDITOR)
         with self.assertRaises(ValueError):
@@ -42,10 +65,12 @@ class ImageSchema(unittest.TestCase):
             schema(db, initial_source="f" * 40)
 
     def test_neither_side_accepts_a_different_index_or_foreign_table(self):
-        for initial_source in [OLD, PRE_EDITOR, None]:
+        for initial_source in [OLD, PRE_EDITOR, PRE_ANALYTICS, None]:
             for extra in ["DROP INDEX idx_links_domain_slug", "CREATE TABLE extra(id TEXT)"]:
                 with self.subTest(initial_source=initial_source, extra=extra):
                     db = self.database()
+                    if initial_source is not None:
+                        self.omit_analytics(db)
                     if initial_source in (OLD, PRE_EDITOR):
                         db.execute("DROP TABLE link_variant_history")
                     if initial_source == OLD:

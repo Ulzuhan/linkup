@@ -111,6 +111,7 @@ func NewRouter(
 		r.Post("/clean-preview", apiHandler.CleanPreview)
 
 		r.Get("/library", apiHandler.Library)
+		r.With(middleware.Compress(4, "application/json")).Get("/library/analytics", apiHandler.analyticsHandler())
 		r.Post("/library/batch", apiHandler.LibraryBatch)
 
 		// Links

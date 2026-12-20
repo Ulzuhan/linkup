@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/static/css/linkup.css?v={{.AssetVersion}}">
   {{if eq .Screen "dashboard"}}<link rel="stylesheet" href="/static/css/library.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/editor.css?v={{.AssetVersion}}">{{end}}
+  {{if eq .Screen "analytics"}}<link rel="stylesheet" href="/static/css/analytics.css?v={{.AssetVersion}}">{{end}}
   <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
 </head>
 <body>
@@ -129,7 +130,8 @@
     </div>
   </footer>
 
-  <script src="/static/js/app.js?v={{.AssetVersion}}"></script>
+  {{if eq .Screen "analytics"}}<script src="/static/js/analytics.js?v={{.AssetVersion}}"></script>
+  {{else}}<script src="/static/js/app.js?v={{.AssetVersion}}"></script>{{end}}
 </body>
 </html>
 

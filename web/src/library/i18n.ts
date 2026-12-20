@@ -2,6 +2,7 @@ export const languages = ["es", "en", "fr", "de"] as const;
 export type Lang = (typeof languages)[number];
 export const strings = {
   links: ["Mis enlaces", "My links", "Mes liens", "Meine Links"],
+  analytics: ["Estadísticas", "Analytics", "Statistiques", "Statistiken"],
   library: ["Biblioteca", "Library", "Bibliothèque", "Bibliothek"],
   all: ["Todos los enlaces", "All links", "Tous les liens", "Alle Links"],
   fav: ["Favoritos", "Favorites", "Favoris", "Favoriten"],

@@ -42,6 +42,24 @@ func main() {
 		log.Fatalf("[FATAL] Failed to initialize database: %v", err)
 	}
 	defer db.Close()
+	maintenance, stopMaintenance := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	defer func() { stopMaintenance(); <-done }()
+	go func() {
+		defer close(done)
+		for {
+			now := time.Now().UTC()
+			if err := db.PruneAnalytics(maintenance, now); err != nil && maintenance.Err() == nil {
+				log.Print("[DB] Daily analytics cleanup failed, will retry")
+			}
+			next := now.Truncate(24 * time.Hour).Add(24 * time.Hour)
+			select {
+			case <-maintenance.Done():
+				return
+			case <-time.After(time.Until(next)):
+			}
+		}
+	}()
 
 	// 3. Initialize high-speed in-memory multi-domain LRU cache
 	cache := services.NewLinkCache(10000, 15*time.Minute)

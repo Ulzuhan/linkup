@@ -17,9 +17,11 @@ learn. LinkUp keeps the convenience and drops the rest.
 
 Vague promises are worthless, so here is the exact shape of it:
 
-- **Redirect counters** store a total per link, totals per A/B variant and
-  the last click time. LinkUp does not store visitor IP addresses, referrers
-  or User-Agent strings. HTTP access logs use route patterns instead of aliases.
+- **Redirect counters** store lifetime totals per link and A/B variant,
+  the last click time and daily counts by link, configuration and variant.
+  Daily detail covers 180 complete UTC days and the current day. LinkUp does
+  not store visitor IP addresses, referrers or User-Agent strings. HTTP
+  access logs use route patterns instead of aliases.
 - **Request headers** can identify a preview and select a language or device
   destination in memory. A redirect does not need a tracking cookie. The UI
   can remember language and theme preferences. Dashboard sign-in uses cookies.
@@ -68,6 +70,9 @@ promise above worthless, so there isn't one.
   A changed selection is checked before writing.
 - **Click overview** with totals for the current filters, individual link
   counts, last click and A/B results. Each bar represents a recent link.
+- **Personal analytics** for a link, a folder, favorites or all your links.
+  Compare 7, 30 or 90 complete UTC days, inspect changes in A/B allocation
+  and download the daily series, matching links or variant counts as CSV.
 - **Bulk import and export** as CSV. The library exports your own links.
   [ADR 0004](docs/decisions/0004-link-library.md) covers the API and upgrade.
 - **Signed webhooks** (HMAC-SHA256) on link events.
@@ -75,6 +80,31 @@ promise above worthless, so there isn't one.
 - **QR codes drawn here** with PNG and SVG downloads. Hand one over to a
   [QR-Forge](https://github.com/Ulzuhan/qr-forge) instance with its form already
   filled in.
+
+## Reading your reports
+
+Choose **Analytics** in the library or select a link's click count. Use
+the chart with a pointer, touch or the arrow keys. Switch to the table for
+exact daily values. **View all** lets you search the ranking by title or
+short address. Pasting a complete short address selects the exact domain
+and case-sensitive slug. Search stays in the current tab. Export includes
+matching links on every page.
+
+Reporting starts when this version first measures a link. Earlier clicks
+stay in the all-time total. The opening partial day stays out of the daily
+comparison. Until the first complete day is available, the ranking uses
+all-time totals. Blank cells in the daily CSV mean unknown activity. A
+zero means the day was covered and had no clicks. Averages use measured
+days. Comparisons require two complete windows.
+
+An experiment records the share of redirects assigned to each variant.
+The expected share comes from the configured weights. These numbers
+cannot establish unique visitors or conversions. If a split changes,
+the report separates the configurations, including changes on the same
+day. All-time totals already include retired variants.
+
+See [ADR 0006](docs/decisions/0006-personal-analytics.md) for the read API,
+database migration, retention and return procedure.
 
 ## What counts as a click
 

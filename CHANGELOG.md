@@ -5,6 +5,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Personal click reports, rankings, complete UTC day comparisons and local
+  CSV downloads in English, Spanish, French and German.
+- Separate A/B results for each configuration in the measured window.
+  Daily totals commit together with accepted redirects. The additive
+  migration preserves existing addresses, lifetime counts and archives.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

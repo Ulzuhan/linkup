@@ -1,1 +1,1 @@
-{"deploy": "manual", "reason": "Review the additive link_variant_history table, transactional A/B retirement and same-database return to v0.10.0 before activation."}
+{"deploy": "manual", "reason": "Review daily click aggregates, measurement coverage, A/B revisions, 180-day detail retention and same-database return to v0.11.0 before activation."}

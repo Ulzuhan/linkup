@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Link2,
+  ChartNoAxesCombined,
   Star,
   FolderOpen,
   Plus,
@@ -46,7 +47,7 @@ const icons = { active: CircleCheck, paused: CirclePause, expired: Clock3, spent
 
 export function Side({ mobile = false }: { mobile?: boolean }) {
   const { v, q, setScope, open } = useLibrary(),
-    { t, n } = useI18n();
+    { t, n, lang } = useI18n();
   const common = useText();
   const item = (scope: string, name: string, amount: number, icon: React.ReactNode) => (
     <button
@@ -71,6 +72,13 @@ export function Side({ mobile = false }: { mobile?: boolean }) {
         {item("all", t.all, v.total, <Link2 size={18} />)}
         {item("fav", t.fav, v.favorites, <Star size={18} />)}
         {item("0", t.none, v.folders[0].count, <FolderOpen size={18} />)}
+        <a
+          className="nav-item analytics-entry"
+          href={"/?" + new URLSearchParams({ lang, analytics: "1", scope: q.scope })}
+        >
+          <ChartNoAxesCombined size={18} />
+          <span>{t.analytics}</span>
+        </a>
       </nav>
       <section className="rail-folders" aria-label={t.folders}>
         <div className="rail-heading">

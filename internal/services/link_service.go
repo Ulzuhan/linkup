@@ -202,7 +202,12 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 		expires_at, max_clicks, click_count, created_by, is_active, ios_url, android_url, locale_routing, ab_variants, created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	_, err = s.db.Exec(query,
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(query,
 		link.ID, link.Slug, link.Domain, link.TargetURL, link.OriginalURL, link.Title,
 		link.FolderID, string(tagsJSON), link.PinHash, link.RedirectType, link.ExpiresAt, link.MaxClicks,
 		link.ClickCount, link.CreatedBy, 1, link.IOSURL, link.AndroidURL, string(localeJSON), string(variantsJSON),
@@ -210,6 +215,18 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to save link to database: %w", err)
+	}
+
+	if _, err = tx.Exec(`INSERT INTO link_measurement(link_id,started_at,accounted) VALUES(?,?,0)`, link.ID, link.CreatedAt); err != nil {
+		return nil, nil, err
+	}
+	if len(variants) > 0 {
+		if err = database.ReplaceSplit(tx, link.ID, now, variants); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, nil, err
 	}
 
 	// Store in cache
@@ -271,15 +288,16 @@ func (s *LinkService) Open(ctx context.Context, domain, slug string, verified *m
 		target, variant = route(link)
 	}
 
-	// The counter, timestamp and optional A/B result commit in one write.
+	// The counter, timestamp, optional A/B result and UTC bucket commit together.
 	// Recheck the time *in* SQLite, including time spent waiting for a writer.
 	const guard = ` WHERE id = ? AND click_count = ? AND is_active = 1
         AND (expires_at IS NULL OR expires_at <= 0 OR expires_at > unixepoch())
         AND (max_clicks IS NULL OR max_clicks <= 0 OR click_count < max_clicks)`
-	const update = `UPDATE links SET click_count = click_count + 1, last_clicked_at = ?`
-	now := time.Now().Unix()
+	const update = `UPDATE links SET click_count = click_count + 1, last_clicked_at = unixepoch()`
+	var now int64
+	assigned := ""
 	query := update + guard
-	args := []any{now, link.ID, link.ClickCount}
+	args := []any{link.ID, link.ClickCount}
 	if !link.HasPIN && len(link.ABVariants) > 0 {
 		// The cache and an in-flight webhook may still reference the old slice.
 		for i, v := range link.ABVariants {
@@ -293,25 +311,34 @@ func (s *LinkService) Open(ctx context.Context, domain, slug string, verified *m
 				return nil, "", err
 			}
 			query = update + ", ab_variants = ?" + guard
-			args = []any{now, string(variants), link.ID, link.ClickCount}
+			args = []any{string(variants), link.ID, link.ClickCount}
+			assigned = v.Name
 			break
 		}
 	}
-	res, err := s.db.ExecContext(ctx, query, args...)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		s.cache.Delete(link.Domain, slug)
 		return nil, "", err
 	}
-	n, err := res.RowsAffected()
-	if err != nil || n != 1 {
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, query+" RETURNING last_clicked_at", args...).Scan(&now)
+	if err != nil {
+		tx.Rollback()
 		s.cache.Delete(link.Domain, slug)
-		if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, "", err
 		}
 		if current, lookupErr := s.resolveLocked(domain, slug); lookupErr != nil {
 			return current, "", lookupErr
 		}
 		return nil, "", errors.New("link changed while recording click")
+	}
+	if err := countDay(ctx, tx, link.ID, now, assigned, link.ClickCount+1); err != nil {
+		return nil, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		s.cache.Delete(link.Domain, slug)
+		return nil, "", err
 	}
 	link.ClickCount++
 	link.LastClickedAt = &now
@@ -528,13 +555,16 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 	// snapshot read under that lock, never counts supplied by the browser.
 	write := s.db.Exec
 	var tx *sql.Tx
-	if req.ABVariants != nil && len(previous) > 0 {
+	if req.ABVariants != nil && !slices.Equal(previous, link.ABVariants) {
 		tx, err = s.db.Begin()
 		if err != nil {
 			return nil, err
 		}
 		defer tx.Rollback()
 		if err := archiveRemoved(tx, link.ID, previous, link.ABVariants); err != nil {
+			return nil, err
+		}
+		if err := database.ReplaceSplit(tx, link.ID, link.UpdatedAt, link.ABVariants); err != nil {
 			return nil, err
 		}
 		write = tx.Exec

@@ -205,6 +205,35 @@ WAL and SHM, and validate the backup in a separate directory. Reconcile later
 edits, clicks and revocations before switching. A routine image rollback keeps
 the current database.
 
+## Personal analytics migration
+
+The first upgrade from v0.11.0 needs manual review. Keep one application
+writer on the current SQLite volume. Check the baseline schema and take a
+verified, private backup at handoff. Rehearse the exact candidate and
+verified return image on synthetic data before activation.
+
+The transaction adds three tables and two indexes. It creates a measurement
+checkpoint per link and opens a configuration for each running split.
+It leaves the daily table empty. Existing counters cannot identify the days
+on which clicks occurred. Startup and midnight cleanup remove daily rows
+and closed configurations older than the last 180 complete UTC days.
+Plan disk and backup space for the active links and splits. The lifetime
+counters and the original variant archive are independent of this cleanup.
+
+After migration verify readiness, foreign keys and a checkpoint for each
+link. Compare link identities, owners, active states, budgets, click
+totals, last click timestamps, variant counts, favorites and revocations
+at the handoff boundary. Use synthetic links for redirect checks. Opening
+an existing user's short URL may consume a click.
+
+For a binary return, stop the candidate before starting the verified
+previous image on the same current database. v0.11.0 can serve existing
+links and advance the old counters. Daily measurement pauses until the
+new version starts again. Defer A/B edits during a return. Read
+[ADR 0006](docs/decisions/0006-personal-analytics.md) for gap handling.
+Restoring a stale database would discard intervening writes and could
+undo revocations.
+
 ## Upgrading
 
 For 0.9.3 and later, remove any old `healthcheck.test` override that runs

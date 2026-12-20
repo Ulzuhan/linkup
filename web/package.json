@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/main.tsx --bundle --minify --legal-comments=inline --target=es2022 --outfile=../internal/web/static/js/app.js",
+    "build": "esbuild src/main.tsx --bundle --minify --legal-comments=inline --target=es2022 --outfile=../internal/web/static/js/app.js && esbuild src/analytics/App.tsx --bundle --minify --legal-comments=inline --target=es2022 --outfile=../internal/web/static/js/analytics.js",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

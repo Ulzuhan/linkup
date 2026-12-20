@@ -59,8 +59,8 @@ function RowActions({ item }: { item: Link }) {
   );
 }
 function Row({ item }: { item: Link }) {
-  const { t, n } = useI18n(),
-    { v, sel, setSel, open } = useLibrary();
+  const { t, n, lang } = useI18n(),
+    { v, q, sel, setSel, open } = useLibrary();
   const checked = selected(sel, item.id);
   const tick = () => setSel(toggle(sel, [item], !checked));
   const details = () => open({ kind: "details", item });
@@ -69,7 +69,7 @@ function Row({ item }: { item: Link }) {
       data-id={item.id}
       className={checked ? "selected" : ""}
       onClick={(e) => {
-        if ((e.target as Element).closest("button,label") || window.getSelection()?.toString())
+        if ((e.target as Element).closest("button,label,a") || window.getSelection()?.toString())
           return;
         e.currentTarget
           .querySelector<HTMLButtonElement>(".row-title")
@@ -122,7 +122,16 @@ function Row({ item }: { item: Link }) {
         <FolderName id={item.folder} v={v} />
       </td>
       <td className="click-cell">
-        <span>{n(item.clicks)}</span>
+        <a
+          href={"/?" + new URLSearchParams({ lang, analytics: "1", scope: q.scope, link: item.id })}
+          className="click-report"
+          title={t.analytics}
+          aria-label={
+            t.analytics + " · " + item.title + " · " + n(item.clicks) + " " + t.clicks.toLowerCase()
+          }
+        >
+          {n(item.clicks)}
+        </a>
         {item.max > 0 && <span className="click-limit"> / {n(item.max)}</span>}
         <span className="mobile-clicks"> {t.clicks.toLowerCase()}</span>
       </td>

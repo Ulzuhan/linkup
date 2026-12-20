@@ -3245,3 +3245,30 @@ html[data-theme="light"] .library .logo.initial {
     display: none;
   }
 }
+
+/* Accessible from the library, its compact drawer and a link's counters. */
+.library .analytics-entry,
+.library .click-report,
+.library .report-action {
+  text-decoration: none;
+}
+.library .analytics-entry {
+  margin-top: 4px;
+  color: var(--accent);
+}
+.library .click-report {
+  position: relative;
+  padding-block: 6px;
+  color: inherit;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 4px;
+}
+.library .click-report:hover,
+.library .click-report:focus-visible {
+  color: var(--accent);
+  text-decoration-style: solid;
+}
+.library .report-action {
+  width: 100%;
+  margin-top: 12px;
+}

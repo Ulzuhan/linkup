@@ -44,8 +44,14 @@ def integrity(db):
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-# The verified v0.9.3 image predates favorites. Its schema is only valid
-# before upgrade and for copies captured before that first upgrade.
+# Earlier layouts are allowed only for the exact verified predecessor
+# and copies taken before migration. All later checks use the full DDL.
+PRE_ANALYTICS_SOURCE = "af6a325e4ff5564f3292c3f7a42b4c4c0c1d9de6"
+PRE_ANALYTICS_SCHEMA = "cfbfee318645409b581d7adb752e9856a4284f0d47230adf4f9f30e2f784a9d0"
+ANALYTICS_ADDITIONS = {
+    ("table", "link_measurement"), ("table", "link_daily_clicks"), ("table", "link_splits"),
+    ("index", "idx_link_splits_active"), ("index", "idx_link_daily_retention"),
+}
 PRE_EDITOR_SOURCE = "4b254483fc79965d470c9914c0a040baf160d5aa"
 PRE_EDITOR_SCHEMA = "79b8184efedba13c775f9eb12a6c258a285833ffb2ed5f949ff230026b7fdde2"
 PRE_LIBRARY_SOURCE = "df56933bbca3a3db16a04165eee29fe054478404"
@@ -61,9 +67,12 @@ def schema(db, *, initial_source=None):
         expected.execute(sql)
     actual_schema, expected_schema = normalized(db), normalized(expected)
     expected.close()
-    if initial_source in (PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE):
-        expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_variant_history")]
-        pinned = PRE_EDITOR_SCHEMA
+    if initial_source in (PRE_ANALYTICS_SOURCE, PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE):
+        expected_schema = [row for row in expected_schema if row[:2] not in ANALYTICS_ADDITIONS]
+        pinned = PRE_ANALYTICS_SCHEMA
+        if initial_source != PRE_ANALYTICS_SOURCE:
+            expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_variant_history")]
+            pinned = PRE_EDITOR_SCHEMA
         if initial_source == PRE_LIBRARY_SOURCE:
             expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_favorites")]
             pinned = PRE_LIBRARY_SCHEMA
@@ -217,6 +226,9 @@ def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False):
                 cookie = {"Cookie": "linkup_session=" + auth["cookie"]}
                 # Exercise the authenticated library on the actual candidate image.
                 assert request(base, "/api/library")[0] == 401
+                assert request(base, "/api/library/analytics")[0] == 401
+                status, body, _ = request(base, "/api/library/analytics", headers=cookie)
+                assert status == 200 and json.loads(body)["todayClicks"] == 0
                 status, body, _ = request(base, "/api/library", headers=cookie)
                 assert status == 200
                 library = json.loads(body)
@@ -278,6 +290,22 @@ def main():
         for name, value in CONTRACTS.items():
             assert image["Config"]["Labels"]["io.kaicorp.linkup." + name] == value
     assert c["Id"] == args.candidate and c["Id"] != prev["Id"]
+    rehearse_storage(args)
+    print(f"PASS: exact candidate -> signed {args.baseline_version} image return over current SQLite on {args.arch}, one app writer at a time")
+    print("PASS: API writes, slugs/owners/seconds, pause/delete, budgets, logout replay IDs and key/session deletions preserved")
+    print("PASS: WAL-consistent backup and separate restore integrity/schema; OIDC discovery/login/PKCE smoke")
+    print("PROVEN LIMIT: stale restore loses new writes and revives deleted session/key; manual data restore only")
+    if args.report:
+        args.report.write_text(json.dumps({"status":"passed", "arch":args.arch, "baseline":{**baseline,"runtime_id":prev["Id"],"published":True},
+            "candidate":{"runtime_id":c["Id"],"source":c["Config"]["Labels"]["org.opencontainers.image.revision"],"published":False},
+            "data_action":"image-only-current-sqlite",
+            "checks":["WAL backup integrity/schema", "previous/candidate typed cookie and real key routes", "candidate-created key usable after return",
+                "authenticated library favorite survives image return", "current writes and original link identity preserved", "pause/delete/budget/counters preserved", "key/session/JTI revocations preserved",
+                "personal analytics, daily counts, A/B revisions and same-database re-entry",
+                "SQLite readiness and discovery/login/PKCE", "separate stale restore proves data loss and credential resurrection"]}, indent=2)+"\n")
+
+
+def rehearse_storage(args):
     with tempfile.TemporaryDirectory(prefix="linkup-image-") as tmp:
         root = Path(tmp);root.chmod(0o755);data = root / "data";data.mkdir(mode=0o777);data.chmod(0o777)
         with serve(args.baseline, data) as base:
@@ -309,6 +337,12 @@ def main():
         # Keys created through the candidate's real route must remain usable after the return.
         oidc_smoke(args.baseline, data, auth, 200)
         with serve(args.candidate, data) as base:
+            # None of the totals from the original image may be backdated.
+            code, report, _ = request(base, "/api/library/analytics?days=90")
+            report = json.loads(report)
+            assert code == 200 and report["daily"] == [None] * 180
+            assert report["todayClicks"] == 0
+            assert next(x for x in report["links"] if x["id"] == ids["printed"])["lifetime"] == 1
             archived_id = create(base, "split-proof", "https://example.org/root")
             update(base, archived_id, ab_variants=[dict(name="old", weight=100, target_url="https://example.org/old")])
             status, _, headers = request(base, "/split-proof")
@@ -330,6 +364,9 @@ def main():
             assert request(base, "/paused")[0] == 410 and request(base, "/deleted")[0] == 404
             db = sqlite3.connect(data / "linkup.db");db.execute("DELETE FROM oidc_sessions WHERE id='revoked'")
             db.execute("DELETE FROM api_keys WHERE id IN (?,?)", (auth["key_id"], auth["route_key_id"]));db.execute("INSERT INTO oidc_logout_jtis VALUES(?,?)", ("logout", now + 3600));db.commit()
+            assert db.execute("SELECT revision,variant,click_count FROM link_daily_clicks WHERE link_id=?", (archived_id,)).fetchall() == [(1, "old", 1)]
+            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1,)
+            assert db.execute("SELECT COUNT(*) FROM link_measurement WHERE link_id=?", (ids["deleted"],)).fetchone() == (0,)
             integrity(db);schema(db);db.close()
         with serve(args.baseline, data) as base:
             assert request(base, "/printed")[2]["Location"] == "https://example.org/after"
@@ -348,6 +385,16 @@ def main():
             assert db.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (3,)
             assert db.execute("SELECT id,slug,created_by,created_at FROM links WHERE id IN (?,?,?,?) ORDER BY id", tuple(ids[name] for name in ("printed", "paused", "deleted", "budget"))).fetchall() == [row for row in original_identity if row[0] != ids["deleted"]]
             db.close()
+        # Older binaries only advance the lifetime count. On re-entry, leave
+        # the previously measured day untouched and reconcile its checkpoint.
+        with serve(args.candidate, data) as base:
+            code, report, _ = request(base, "/api/library/analytics?link=" + ids["printed"])
+            report = json.loads(report)
+            assert code == 200 and report["links"][0]["lifetime"] == 3
+            db = sqlite3.connect(data / "linkup.db")
+            assert db.execute("SELECT accounted FROM link_measurement WHERE link_id=?", (ids["printed"],)).fetchone() == (3,)
+            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1,)
+            integrity(db);schema(db);db.close()
         oidc_smoke(args.candidate, data, auth, 401)
         oidc_smoke(args.baseline, data, auth, 401)
         # Negative control: restore into a NEW target, never the current writer's path.
@@ -365,17 +412,6 @@ def main():
             restored = sqlite3.connect(target / "linkup.db");old.backup(restored);restored.close();old.close()
             (target / "linkup.db").chmod(0o666)
             oidc_smoke(args.baseline, target, {**{k:v for k,v in auth.items() if k not in ("route_key", "route_key_id")}, "api_key":auth["original_api_key"]}, 200)
-        print(f"PASS: exact candidate -> signed {args.baseline_version} image return over current SQLite on {args.arch}, one app writer at a time")
-        print("PASS: API writes, slugs/owners/seconds, pause/delete, budgets, logout replay IDs and key/session deletions preserved")
-        print("PASS: WAL-consistent backup and separate restore integrity/schema; OIDC discovery/login/PKCE smoke")
-        print("PROVEN LIMIT: stale restore loses new writes and revives deleted session/key; manual data restore only")
-        if args.report:
-            args.report.write_text(json.dumps({"status":"passed", "arch":args.arch, "baseline":{**baseline,"runtime_id":prev["Id"],"published":True},
-                "candidate":{"runtime_id":c["Id"],"source":c["Config"]["Labels"]["org.opencontainers.image.revision"],"published":False},
-                "data_action":"image-only-current-sqlite",
-                "checks":["WAL backup integrity/schema", "previous/candidate typed cookie and real key routes", "candidate-created key usable after return",
-                    "authenticated library favorite survives image return", "current writes and original link identity preserved", "pause/delete/budget/counters preserved", "key/session/JTI revocations preserved",
-                    "SQLite readiness and discovery/login/PKCE", "separate stale restore proves data loss and credential resurrection"]}, indent=2)+"\n")
 
 
 if __name__ == "__main__":

@@ -132,6 +132,15 @@ func (h *DashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Query().Get("analytics") == "1" {
+		// No library scan or embedded owner data on the analytics shell.
+		w.Header().Set("Cache-Control", "private, no-store")
+		_ = h.renderer.Render(w, "analytics.html", map[string]interface{}{
+			"Title": "Analytics", "User": *session, "Lang": linkLanguage(r),
+		})
+		return
+	}
+
 	var links []models.Link
 	var folders []models.Folder
 	var domains []models.CustomDomain

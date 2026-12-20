@@ -45,7 +45,7 @@ func (r *Renderer) SetCommon(valores map[string]interface{}) {
 func NewRenderer() (*Renderer, error) {
 	templates := make(map[string]*template.Template)
 
-	pages := []string{"landing.html", "dashboard.html", "preview.html", "pin.html", "error.html", "settings.html"}
+	pages := []string{"landing.html", "dashboard.html", "analytics.html", "preview.html", "pin.html", "error.html", "settings.html"}
 	for _, page := range pages {
 		// The template is named after the layout so that Execute renders the
 		// layout, which is what pulls the page's "content" block in.

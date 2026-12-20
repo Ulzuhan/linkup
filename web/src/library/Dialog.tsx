@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ChartNoAxesCombined,
   Check,
   ChevronDown,
   ChevronRight,
@@ -220,8 +221,8 @@ function Filters() {
   );
 }
 function Activity() {
-  const { v } = useLibrary(),
-    { t, n, phrase } = useI18n();
+  const { v, q } = useLibrary(),
+    { t, n, phrase, lang } = useI18n();
   const max = Math.max(1, ...v.chart.map((item) => item.clicks));
   return (
     <>
@@ -231,6 +232,13 @@ function Activity() {
         <strong>{n(v.clicks)}</strong>
         <span>{t.totalClicks}</span>
       </div>
+      <a
+        className="button report-action"
+        href={"/?" + new URLSearchParams({ lang, analytics: "1", scope: q.scope })}
+      >
+        <ChartNoAxesCombined size={17} />
+        {t.analytics}
+      </a>
       <h3 className="chart-title">{t.last14}</h3>
       <p className="explainer">{t.chartHelp}</p>
       <ol className="click-samples">
@@ -289,8 +297,8 @@ function QR({ row }: { row: Link }) {
   );
 }
 function Details({ row }: { row: Link }) {
-  const { v, commit, open, mutating } = useLibrary(),
-    { t, n, date, phrase } = useI18n();
+  const { v, q, commit, open, mutating } = useLibrary(),
+    { t, n, date, phrase, lang } = useI18n();
   const notes = editorWords(useI18n().lang);
   const url = protocol(row);
   const closed = isClosed(row);
@@ -369,6 +377,13 @@ function Details({ row }: { row: Link }) {
           </div>
         )}
       </section>
+      <a
+        className="button report-action"
+        href={"/?" + new URLSearchParams({ lang, analytics: "1", scope: q.scope, link: row.id })}
+      >
+        <ChartNoAxesCombined size={17} />
+        {t.analytics}
+      </a>
       {!!row.raw.ab_variants?.length && (
         <details className="split-totals">
           <summary>A/B · {t.clicks}</summary>

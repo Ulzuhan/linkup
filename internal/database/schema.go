@@ -49,6 +49,15 @@ func (db *DB) Migrate() error {
 			PRIMARY KEY (link_id, user_id)
 		) WITHOUT ROWID;`,
 
+		// Retiring an experiment must not erase its aggregate clicks. This table
+		// never participates in routing. Older binaries can keep using links.
+		`CREATE TABLE IF NOT EXISTS link_variant_history (
+			link_id TEXT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			click_count INTEGER NOT NULL CHECK (click_count > 0 AND typeof(click_count) = 'integer'),
+			PRIMARY KEY (link_id, name)
+		) WITHOUT ROWID;`,
+
 		`CREATE TABLE IF NOT EXISTS blocked_domains (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			domain TEXT UNIQUE NOT NULL,

@@ -103,6 +103,8 @@ func NewRouter(
 		r.Post("/settings/webhooks", settingsHandler.CreateWebhookForm)
 	})
 
+	r.Post("/api/library/simulate", apiHandler.simulationHandler())
+
 	// REST API routes
 	r.Route("/api", func(r chi.Router) {
 		r.Use(writeLimit)

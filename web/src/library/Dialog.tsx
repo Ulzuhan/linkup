@@ -37,7 +37,8 @@ import {
 import { Logo } from "./marks";
 import { CopyButton, FolderName, Spark, Status } from "./components";
 import { Side, SortOptions } from "./Library";
-import { Editor } from "../Editor";
+import { words as editorWords } from "../editor/i18n";
+type DrawerPanel = Exclude<Panel, { kind: "form" }>;
 import { cfg, useText } from "../ui";
 import { hostFor } from "./model";
 
@@ -290,6 +291,7 @@ function QR({ row }: { row: Link }) {
 function Details({ row }: { row: Link }) {
   const { v, commit, open, mutating } = useLibrary(),
     { t, n, date, phrase } = useI18n();
+  const notes = editorWords(useI18n().lang);
   const url = protocol(row);
   const closed = isClosed(row);
   const pause = row.status === "active";
@@ -378,6 +380,18 @@ function Details({ row }: { row: Link }) {
           ))}
         </details>
       )}
+      {!!row.raw.variant_history?.length && (
+        <details className="split-totals">
+          <summary>{notes.archived}</summary>
+          {row.raw.variant_history.map((a) => (
+            <div key={a.name}>
+              <span>{a.name}</span>
+              <b>{n(a.click_count)}</b>
+            </div>
+          ))}
+          <p className="explainer">{notes.archivedNote}</p>
+        </details>
+      )}
       <dl className="props">
         <div>
           <dt>{t.folder}</dt>
@@ -448,7 +462,7 @@ function Details({ row }: { row: Link }) {
     </div>
   );
 }
-function Content({ p }: { p: Panel }) {
+function Content({ p }: { p: DrawerPanel }) {
   const { batch, open, update, commit, close } = useLibrary(),
     { t } = useI18n();
   switch (p.kind) {
@@ -498,8 +512,6 @@ function Content({ p }: { p: Panel }) {
           />
         </>
       );
-    case "form":
-      return <Editor item={p.item} />;
     case "folder":
       return <FolderEditor folder={p.folder} />;
     case "move":
@@ -551,7 +563,7 @@ export function Dialog({
   nested,
   children,
 }: {
-  panel: Panel;
+  panel: DrawerPanel;
   nested: boolean;
   children: ReactNode;
 }) {
@@ -580,8 +592,6 @@ export function Dialog({
     switch (p.kind) {
       case "move":
         return t.moveTo;
-      case "form":
-        return p.item ? t.edit : t.new;
       case "folder":
         return p.folder ? t.rename : t.addFolder;
       case "chart":
@@ -603,7 +613,7 @@ export function Dialog({
       ref={dialog}
       data-kind={p.kind}
       aria-labelledby="modal-title"
-      className={p.kind === "details" || p.kind === "form" ? "drawer" : "modal"}
+      className={p.kind === "details" ? "drawer" : "modal"}
       onCancel={(e) => {
         e.preventDefault();
         if (!mutating) back();

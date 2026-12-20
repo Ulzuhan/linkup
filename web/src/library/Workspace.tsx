@@ -7,6 +7,7 @@ import { CheckCircle2, AlertCircle, X, RotateCcw } from "lucide-react";
 import { Side, Headline, Overview, Toolbar } from "./Library";
 import { List } from "./List";
 import { Dialog } from "./Dialog";
+import { Editor } from "../Editor";
 import { type Label, strings } from "./i18n";
 import {
   readQuery,
@@ -79,6 +80,9 @@ export function Workspace() {
   const goTop = useRef(false);
   const prevQuery = useRef<Query>(defaults);
   const layer = stack.at(-1);
+  const editorGuard = useRef<(() => boolean) | null>(null);
+  const [entry] = useState(() => new URLSearchParams(location.search));
+  const opened = useRef(false);
   const toast = msg && (
     <div className={"toast" + (msg.negative ? " fault" : "")} role="status">
       {msg.negative ? <AlertCircle /> : <CheckCircle2 />}
@@ -195,7 +199,20 @@ export function Workspace() {
     setError("");
     notify(null);
   }, []);
+  useEffect(() => {
+    if (!view || opened.current) return;
+    opened.current = true;
+    // Only select a unique link already visible on the authenticated page.
+    const edit = entry.get("edit");
+    const simulate = entry.get("tab") === "simulate";
+    if (entry.get("compose") === "1") open({ kind: "form", simulate });
+    else if (edit) {
+      const matches = view.items.filter((row) => row.slug === edit);
+      if (matches.length === 1) open({ kind: "form", item: matches[0], simulate });
+    }
+  }, [view, open, entry]);
   const clear = useCallback(() => {
+    editorGuard.current = null;
     setError("");
     setStack([]);
     requestAnimationFrame(() => {
@@ -225,6 +242,10 @@ export function Workspace() {
   useEffect(() => {
     const popped = () => {
       if (stack.length) {
+        if (editorGuard.current?.()) {
+          history.pushState({ linkupPanel: true }, "", location.href);
+          return;
+        }
         clear();
         return;
       }
@@ -355,18 +376,22 @@ export function Workspace() {
   };
   return (
     <ModelContext.Provider value={model}>
-      <div className="layout">
-        <aside>
-          <Side />
-        </aside>
-        <div className="library-content">
-          <Headline />
-          <Overview />
-          <Toolbar />
-          <List />
+      <div hidden={layer?.kind === "form"}>
+        <div className="layout">
+          <aside>
+            <Side />
+          </aside>
+          <div className="library-content">
+            <Headline />
+            <Overview />
+            <Toolbar />
+            <List />
+          </div>
         </div>
       </div>
-      {layer?.kind === "import" ? (
+      {layer?.kind === "form" ? (
+        <Editor item={layer.item} guard={editorGuard} simulate={layer.simulate} />
+      ) : layer?.kind === "import" ? (
         <Import
           close={close}
           reload={() => {

@@ -1,4 +1,4 @@
-"""Protect both sides of the reviewed v0.9.3 -> library transition."""
+"""Check the reviewed library and editor schema transitions."""
 import re
 import runpy
 import sqlite3
@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE = runpy.run_path(str(ROOT / "scripts/image-rehearsal.py"))
 schema = MODULE["schema"]
 OLD = MODULE["PRE_LIBRARY_SOURCE"]
+PRE_EDITOR = MODULE["PRE_EDITOR_SOURCE"]
 
 
 class ImageSchema(unittest.TestCase):
@@ -25,7 +26,15 @@ class ImageSchema(unittest.TestCase):
         schema(db, initial_source="f" * 40)
         with self.assertRaises(ValueError):
             schema(db, initial_source=OLD)
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_EDITOR)
+        db.execute("DROP TABLE link_variant_history")
+        schema(db, initial_source=PRE_EDITOR)
+        with self.assertRaises(ValueError):
+            schema(db)
         db.execute("DROP TABLE link_favorites")
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_EDITOR)
         schema(db, initial_source=OLD)
         with self.assertRaises(ValueError):
             schema(db)
@@ -33,20 +42,31 @@ class ImageSchema(unittest.TestCase):
             schema(db, initial_source="f" * 40)
 
     def test_neither_side_accepts_a_different_index_or_foreign_table(self):
-        for initial_source in [OLD, None]:
+        for initial_source in [OLD, PRE_EDITOR, None]:
             for extra in ["DROP INDEX idx_links_domain_slug", "CREATE TABLE extra(id TEXT)"]:
                 with self.subTest(initial_source=initial_source, extra=extra):
                     db = self.database()
+                    if initial_source in (OLD, PRE_EDITOR):
+                        db.execute("DROP TABLE link_variant_history")
                     if initial_source == OLD:
                         db.execute("DROP TABLE link_favorites")
                     db.execute(extra)
                     with self.assertRaises(ValueError):
                         schema(db, initial_source=initial_source)
 
+    def test_only_the_exact_variant_history_table_is_allowed_after_upgrade(self):
+        db = self.database()
+        schema(db)
+        db.execute("DROP TABLE link_variant_history")
+        db.execute("CREATE TABLE link_variant_history (link_id TEXT, name TEXT, click_count INTEGER)")
+        for source in [None, PRE_EDITOR, OLD]:
+            with self.assertRaises(ValueError):
+                schema(db, initial_source=source)
+
     def test_changed_favorites_is_refused_at_all_stages(self):
         db = self.database()
         db.execute("DROP TABLE link_favorites")
         db.execute("CREATE TABLE link_favorites (link_id TEXT, user_id TEXT)")
-        for initial_source in [None, OLD]:
+        for initial_source in [None, PRE_EDITOR, OLD]:
             with self.assertRaises(ValueError):
                 schema(db, initial_source=initial_source)

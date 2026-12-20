@@ -62,7 +62,7 @@ export type View = {
 export type Panel =
   | { kind: "library" | "filters" | "sort" | "chart" | "import" }
   | { kind: "details" | "qr" | "delete"; item: Link }
-  | { kind: "form"; item?: Link }
+  | { kind: "form"; item?: Link; simulate?: boolean }
   | { kind: "folder" | "removeFolder"; folder?: Folder }
   | { kind: "manual"; value: string }
   | { kind: "move" | "pause" | "resume"; item?: Link };

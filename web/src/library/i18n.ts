@@ -324,12 +324,6 @@ export const strings = {
     "Cet alias est réservé ou déjà utilisé.",
     "Dieser Alias ist reserviert oder bereits vergeben.",
   ],
-  variantWarning: [
-    "Entiendo que se perderá el desglose de clics de estas variantes. El total del enlace se conservará.",
-    "I understand that these variants will lose their click breakdown. The link total will be kept.",
-    "Je comprends que le détail des clics de ces variantes sera perdu. Le total du lien sera conservé.",
-    "Die Klickzahlen dieser Varianten gehen verloren. Die Gesamtsumme des Links bleibt erhalten. Ich stimme zu.",
-  ],
   advanced: [
     "PIN y redirección",
     "PIN and redirect",

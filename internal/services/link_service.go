@@ -503,6 +503,7 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 			return nil, err
 		}
 	}
+	previous := link.ABVariants
 	if req.ABVariants != nil {
 		link.ABVariants, err = s.cleanVariants(*req.ABVariants, link.ABVariants)
 		if err != nil {
@@ -523,13 +524,33 @@ func (s *LinkService) Update(id string, req models.UpdateLinkRequest, username s
 		activeInt = 1
 	}
 
-	_, err = s.db.Exec(query,
+	// Open updates per-variant counts under stateMu. Retire the exact
+	// snapshot read under that lock, never counts supplied by the browser.
+	write := s.db.Exec
+	var tx *sql.Tx
+	if req.ABVariants != nil && len(previous) > 0 {
+		tx, err = s.db.Begin()
+		if err != nil {
+			return nil, err
+		}
+		defer tx.Rollback()
+		if err := archiveRemoved(tx, link.ID, previous, link.ABVariants); err != nil {
+			return nil, err
+		}
+		write = tx.Exec
+	}
+	_, err = write(query,
 		link.TargetURL, link.Title, link.FolderID, string(tagsJSON), link.PinHash,
 		link.ExpiresAt, link.MaxClicks, activeInt, link.IOSURL, link.AndroidURL,
 		string(localeJSON), string(variantsJSON), link.RedirectType, link.UpdatedAt, link.ID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update link: %w", err)
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
 	}
 
 	s.cache.Set(link.Domain, link.Slug, link)

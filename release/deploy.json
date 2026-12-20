@@ -1,1 +1,1 @@
-{"deploy": "manual", "reason": "Review the additive link_favorites table and same-database rollback with the previous image before activating the library."}
+{"deploy": "manual", "reason": "Review the additive link_variant_history table, transactional A/B retirement and same-database return to v0.10.0 before activation."}

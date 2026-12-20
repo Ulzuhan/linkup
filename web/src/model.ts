@@ -25,6 +25,7 @@ export type Link = {
   android_url?: string;
   locale_routing?: Record<string, string>;
   ab_variants?: Variant[];
+  variant_history?: Pick<Variant, "name" | "click_count">[];
 };
 export type Folder = { id: string; name: string; color: string };
 export type Domain = { id: string; domain: string; is_verified: boolean };

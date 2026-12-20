@@ -5,6 +5,26 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-20
+
+### Added
+
+- Create and edit links from the personal library in English, Spanish,
+  French and German. The editor keeps drafts across theme and language
+  changes and asks before discarding unsaved work.
+- Simulate device, language, access, expiration, click limits and weighted
+  experiments before saving. The simulator uses LinkUp's routing engine
+  without opening destinations or spending clicks.
+- Keep aggregate counts when a variant is renamed, removed or disabled.
+  Archived clicks remain part of the existing link total.
+
+### Upgrade
+
+- Review the additive `link_variant_history` table and use a supervised
+  deployment. Existing links and counts stay in place. Previously lost
+  breakdowns cannot be recovered. See [ADR 0005](docs/decisions/0005-destination-editor.md)
+  for the migration and image return procedure.
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

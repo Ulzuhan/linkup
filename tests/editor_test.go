@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,73 @@ import (
 )
 
 const simulationPath = "/api/library/simulate"
+
+// A redirect may commit on either side of the rename. Match the breakdown to
+// the targets actually returned, including when two owners reuse a name.
+func TestEditorConcurrentRetirementIsScopedToTheLink(t *testing.T) {
+	_, _, svc, done := setupTestDB(t)
+	defer done()
+	const visits = 32
+	old := models.ABVariant{Name: "A", TargetURL: "https://site.example/a", Weight: 1}
+	next := models.ABVariant{Name: "B", TargetURL: "https://site.example/b", Weight: 1}
+	route := func(l *models.Link) (string, string) {
+		v := l.ABVariants[0]
+		return v.TargetURL, v.Name
+	}
+	totals := map[string]int{"first": visits + 2, "second": 1}
+	for _, owner := range []string{"first", "second"} {
+		link, _, err := svc.Create(models.CreateLinkRequest{
+			CustomSlug: owner, URL: "https://site.example/", ABVariants: []models.ABVariant{old},
+		}, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		visit := func() string {
+			_, target, err := svc.Open(t.Context(), "", link.Slug, nil, route)
+			if err != nil {
+				t.Error(err)
+			}
+			return target
+		}
+		replace := func(variants ...models.ABVariant) {
+			if _, err := svc.Update(link.ID, models.UpdateLinkRequest{ABVariants: &variants}, owner, false); err != nil {
+				t.Error(err)
+			}
+		}
+		want := map[string]int{visit(): 1}
+		if owner == "first" {
+			start := make(chan struct{})
+			targets := make(chan string, visits)
+			var group sync.WaitGroup
+			for range visits {
+				group.Go(func() {
+					<-start
+					targets <- visit()
+				})
+			}
+			close(start)
+			replace(next)
+			group.Wait()
+			close(targets)
+			for target := range targets {
+				want[target]++
+			}
+			want[visit()]++
+		}
+		replace()
+		page, err := svc.Library(t.Context(), owner, services.LibraryQuery{Scope: "all", Size: 25, Page: 1, Sort: "recent"})
+		if err != nil || len(page.Items) != 1 || page.Items[0].ID != link.ID || page.Items[0].ClickCount != totals[owner] {
+			t.Fatalf("unexpected page or total for %s: %v", owner, err)
+		}
+		expected := []services.VariantCount{{Name: old.Name, Clicks: want[old.TargetURL]}}
+		if owner == "first" {
+			expected = append(expected, services.VariantCount{Name: next.Name, Clicks: want[next.TargetURL]})
+		}
+		if !slices.Equal(page.Items[0].Archived, expected) {
+			t.Fatalf("got %v, want %v", page.Items[0].Archived, expected)
+		}
+	}
+}
 
 func simulateDraft(t *testing.T, h http.Handler, d services.SimulationDraft) services.Simulation {
 	t.Helper()

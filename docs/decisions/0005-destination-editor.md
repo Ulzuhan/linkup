@@ -1,6 +1,6 @@
 # ADR 0005 · Destination editor and click history
 
-- Status · Proposed for local review
+- Status · Accepted for supervised deployment
 - Date · 2026-12-20
 
 ## Purpose
@@ -78,7 +78,16 @@ table stores neither targets nor visitor identifiers.
 The additive migration leaves existing links, favorites, sessions, keys
 and revocations untouched. There is no historical backfill. Counts already
 lost before this version cannot be reconstructed from link totals.
-Activation needs manual review under the repository's release rules.
+The migration review compared the schema to v0.10.0. The only new object
+is the archive table. Repeating the migration leaves existing rows,
+indexes and archived counts unchanged. The composite key allows identical
+names on different links. Foreign keys are enabled on each connection.
+Zero, negative, non-integer and orphan counts are rejected.
+
+Before activation, check the current schema and the signed return image.
+Keep a consistent copy at handoff. Compare the live links, active variants,
+counts, last click times and favorites with the copy. A new archive starts
+empty. Never add its counts to the existing link total.
 
 Rehearse on synthetic data with one writer at a time. Compare all existing
 rows before and after migration, exercise concurrent redirects during a

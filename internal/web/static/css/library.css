@@ -1103,7 +1103,8 @@ html[data-theme="light"] .library {
   color: var(--sub);
 }
 .library .showing {
-  gap: 20px;
+  gap: 10px 20px;
+  flex-wrap: wrap;
 }
 .library .page-steps {
   gap: 3px;
@@ -1117,9 +1118,13 @@ html[data-theme="light"] .library {
   font-weight: 510;
 }
 .library .showing label {
+  white-space: nowrap;
   gap: 8px;
 }
 .library .showing select {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
   background: var(--field);
   color: var(--sub);
   padding: 5px;
@@ -3181,97 +3186,8 @@ html[data-theme="light"] .library dialog::backdrop {
   gap: 10px;
   padding: 5px;
 }
-.library .editor .lu-stack {
-  min-width: 0;
-}
-.library .editor .lu-rules {
-  background: var(--quiet);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 0 12px;
-}
-.library .editor .lu-rules summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 0;
-  color: var(--text);
-}
-.library .editor .lu-rules summary svg:last-child {
-  margin-left: auto;
-}
-.library .editor .lu-rules[open] summary svg:last-child {
-  transform: rotate(180deg);
-}
-.library .editor .lu-rules > div {
-  padding-bottom: 12px;
-}
-.library .editor .lu-btn {
-  border: 1px solid var(--line2);
-  color: var(--text);
-}
-.library .editor .lu-input {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  max-width: 100%;
-}
-.library .url-box .lu-input input {
-  min-width: 0;
-  flex: 1;
-}
-.library .editor .lu-sm {
-  font-size: 12px;
-  color: var(--sub);
-}
-.library .editor p.lu-error {
-  color: var(--danger);
-}
-.library .editor .limits {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-}
-.library .editor input[type="datetime-local"] {
-  min-width: 0;
-  max-width: 100%;
-  padding-right: 8px;
-}
-.library .quick-expiry {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: -6px;
-}
-.library .quick-expiry button {
-  border: 1px solid var(--line2);
-  padding: 6px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 540;
-  color: var(--sub);
-}
-.library .quick-expiry button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--selected);
-  border-color: var(--lu-edge);
-}
-.library .editor .field-prefix > span {
-  max-width: 54%;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
 
 @media (max-width: 530px) {
-  .library .editor .limits {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .library .editor input[type="datetime-local"] {
-    width: 100%;
-  }
-  .library .editor input:not([type="checkbox"]),
-  .library .editor select {
-    font-size: 16px;
-  }
   .library .rail-tools :is(button, a) {
     min-height: 44px;
     min-width: 44px;
@@ -3289,86 +3205,6 @@ html[data-theme="light"] .library dialog::backdrop {
 .library .eyebrow::before {
   content: none;
 }
-.library .editor .field-prefix > span {
-  display: block;
-  flex-shrink: 0;
-}
-.library .editor .field-prefix input {
-  flex: 1;
-  width: 0;
-  min-width: 0;
-  outline: none;
-  box-shadow: none;
-}
-.library .editor .url-box .lu-input input:is(:focus, :focus-visible) {
-  outline: none;
-  border: 0;
-  box-shadow: none;
-}
-.library .editor .url-box .lu-input:focus-within {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
-  outline-offset: 0;
-}
-
-.library dialog[data-kind="form"] .dialog-body {
-  overflow: hidden;
-  padding: 0;
-  gap: 0;
-}
-.library .dialog-body > .editor {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
-}
-.library .editor .editor-scroll {
-  overflow: auto;
-  min-height: 0;
-  overscroll-behavior: contain;
-  align-content: start;
-  flex: 1 1 auto;
-  padding: var(--pad);
-}
-.library .editor > .dialog-actions {
-  margin-top: 0;
-  padding: 14px var(--pad) max(14px, env(safe-area-inset-bottom));
-  flex: none;
-}
-.library .editor > .lu-error,
-.library dialog[data-kind="form"] .error-msg {
-  padding: 10px var(--pad);
-  color: var(--danger);
-}
-.library .editor .quick-expiry button {
-  min-height: 36px;
-}
-.library .editor .variant-warning {
-  color: var(--amber);
-  display: flex;
-  align-items: flex-start;
-  line-height: 1.45;
-  gap: 10px;
-  font-size: 13px;
-}
-.library .editor .lu-check input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-  flex: none;
-}
-.library .editor .url-box > .lu-input {
-  min-height: 44px;
-}
-.library .editor input:disabled {
-  opacity: 0.7;
-}
-.library .editor .lu-rules summary:focus-visible {
-  outline-offset: 0;
-}
-.library .editor .lu-rules .lu-pair {
-  flex-wrap: wrap;
-}
 
 .library .logo.initial {
   font: 700 18px/1 var(--heading);
@@ -3384,10 +3220,6 @@ html[data-theme="light"] .library .logo.initial {
 @media (max-width: 635px) {
   .library .logo.initial {
     font-size: 16px;
-  }
-  .library .editor .quick-expiry button {
-    min-height: 40px;
-    min-width: 40px;
   }
 }
 @media (min-width: 352px) and (max-width: 390px) {

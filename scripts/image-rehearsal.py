@@ -46,6 +46,8 @@ def integrity(db):
 
 # The verified v0.9.3 image predates favorites. Its schema is only valid
 # before upgrade and for copies captured before that first upgrade.
+PRE_EDITOR_SOURCE = "4b254483fc79965d470c9914c0a040baf160d5aa"
+PRE_EDITOR_SCHEMA = "79b8184efedba13c775f9eb12a6c258a285833ffb2ed5f949ff230026b7fdde2"
 PRE_LIBRARY_SOURCE = "df56933bbca3a3db16a04165eee29fe054478404"
 PRE_LIBRARY_SCHEMA = "6fd943935145447fda4b4c8309cc861377055dbdb0289dd124f1fdcf080aa228"
 
@@ -59,12 +61,17 @@ def schema(db, *, initial_source=None):
         expected.execute(sql)
     actual_schema, expected_schema = normalized(db), normalized(expected)
     expected.close()
-    if initial_source == PRE_LIBRARY_SOURCE:
-        expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_favorites")]
-        # Pin the whole normalized DDL at that commit, including every index.
+    if initial_source in (PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE):
+        expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_variant_history")]
+        pinned = PRE_EDITOR_SCHEMA
+        if initial_source == PRE_LIBRARY_SOURCE:
+            expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_favorites")]
+            pinned = PRE_LIBRARY_SCHEMA
+        # Including indexes. The exception is for the initial image and its
+        # own backup only. The candidate and the return require the full DDL.
         encoded = json.dumps(expected_schema, separators=(",", ":")).encode()
-        if hashlib.sha256(encoded).hexdigest() != PRE_LIBRARY_SCHEMA:
-            raise ValueError("unreviewed schema difference from v0.9.3")
+        if hashlib.sha256(encoded).hexdigest() != pinned:
+            raise ValueError("unreviewed schema difference from previous release")
     if actual_schema != expected_schema:
         raise ValueError("foreign, partial or changed schema: manual migration review")
 
@@ -302,6 +309,11 @@ def main():
         # Keys created through the candidate's real route must remain usable after the return.
         oidc_smoke(args.baseline, data, auth, 200)
         with serve(args.candidate, data) as base:
+            archived_id = create(base, "split-proof", "https://example.org/root")
+            update(base, archived_id, ab_variants=[dict(name="old", weight=100, target_url="https://example.org/old")])
+            status, _, headers = request(base, "/split-proof")
+            assert status == 302 and headers["Location"] == "https://example.org/old"
+            update(base, archived_id, ab_variants=[])
             assert request(base, "/printed")[0] == 302
             update(base, ids["printed"], target_url="https://example.org/after")
             update(base, ids["paused"], is_active=False)
@@ -331,6 +343,7 @@ def main():
             assert db.execute("SELECT secret FROM webhooks WHERE id='webhook'").fetchone() == ("synthetic",)
             assert db.execute("SELECT created_by FROM links WHERE id=?", (ids["printed"],)).fetchone() == ("dev-user-id",)
             assert db.execute("SELECT max_clicks,click_count FROM links WHERE id=?", (ids["budget"],)).fetchone() == (1, 1)
+            assert db.execute("SELECT name,click_count FROM link_variant_history WHERE link_id=?", (archived_id,)).fetchall() == [("old", 1)]
             assert db.execute("SELECT link_id,user_id FROM link_favorites").fetchall() == [(ids["printed"], "dev-user-id")]
             assert db.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (3,)
             assert db.execute("SELECT id,slug,created_by,created_at FROM links WHERE id IN (?,?,?,?) ORDER BY id", tuple(ids[name] for name in ("printed", "paused", "deleted", "budget"))).fetchall() == [row for row in original_identity if row[0] != ids["deleted"]]

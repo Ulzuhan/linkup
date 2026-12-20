@@ -34,9 +34,10 @@ type LibraryFolder struct {
 
 type LibraryItem struct {
 	models.Link
-	Favorite  bool   `json:"favorite"`
-	Status    string `json:"status"`
-	Resumable bool   `json:"resumable"`
+	Favorite  bool           `json:"favorite"`
+	Status    string         `json:"status"`
+	Resumable bool           `json:"resumable"`
+	Archived  []VariantCount `json:"variant_history,omitempty"`
 }
 
 // A sample describes a link, never a visit or a made-up day of traffic.
@@ -110,13 +111,17 @@ func (s *LinkService) Library(ctx context.Context, user string, q LibraryQuery) 
 	if len(links) != len(page) {
 		return v, errors.New("incomplete link page")
 	}
+	history, err := archivedCounts(ctx, tx, user, string(data))
+	if err != nil {
+		return v, err
+	}
 	for i, l := range links {
 		m := page[i]
 		if l.ID != m.id {
 			return v, errors.New("link order mismatch")
 		}
 		l.PinHash = ""
-		v.Items = append(v.Items, LibraryItem{l, m.favorite, m.status, m.resumable})
+		v.Items = append(v.Items, LibraryItem{Link: l, Favorite: m.favorite, Status: m.status, Resumable: m.resumable, Archived: history[l.ID]})
 	}
 	return v, nil
 }

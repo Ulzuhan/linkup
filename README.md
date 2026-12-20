@@ -51,6 +51,11 @@ promise above worthless, so there isn't one.
   after 50 visits.
 - **PIN-protected links**, bcrypt-hashed, with an attempt budget per link.
 - **Conditional routing** by device or locale, and A/B splitting.
+- **Destination editor and simulator** for signed-in users. Try a visitor's
+  device, browser language and A/B assignment before saving. Previews do
+  not open a destination or consume a click. Retired variant counts remain
+  visible in the library. [ADR 0005](docs/decisions/0005-destination-editor.md)
+  covers routing priority, PIN simulation and the additive database change.
 - **Multiple domains** from one instance.
 - **Destination preview** at `/preview/<slug>`. A live, open link shows the
   main target. A click-limited link shows the host only. A PIN still gates

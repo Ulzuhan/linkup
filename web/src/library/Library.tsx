@@ -283,7 +283,7 @@ function SearchBox() {
         e.metaKey ||
         e.ctrlKey ||
         e.altKey ||
-        document.querySelector("dialog[open]") ||
+        document.querySelector("dialog[open],.link-editor") ||
         /INPUT|TEXTAREA|SELECT/.test((e.target as Element)?.tagName)
       )
         return;

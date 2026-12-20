@@ -88,6 +88,7 @@ var readinessColumns = []string{
 	`SELECT jti,expires_at FROM oidc_logout_jtis WHERE 0`,
 	`SELECT id,slug,domain,target_url,original_url,title,folder_id,tags,pin_hash,redirect_type,expires_at,max_clicks,click_count,last_clicked_at,created_by,is_active,ios_url,android_url,locale_routing,ab_variants,created_at,updated_at FROM links WHERE 0`,
 	`SELECT link_id,user_id FROM link_favorites WHERE 0`,
+	`SELECT link_id,name,click_count FROM link_variant_history WHERE 0`,
 	`SELECT id,domain,reason,created_at FROM blocked_domains WHERE 0`,
 	`SELECT id,domain,created_by,is_verified,created_at FROM custom_domains WHERE 0`,
 	`SELECT id,name,color,created_by,created_at FROM folders WHERE 0`,

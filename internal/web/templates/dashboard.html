@@ -7,7 +7,7 @@
     </div>
     <div class="tools">
       <span class="badge" data-tone="accent" title="LinkUp does not use visitor identifiers for click counts."><svg aria-hidden="true"><use href="#i-eye-off"/></svg><span><span class="num">0</span> visitors identified</span></span>
-      <span class="badge" data-tone="danger" title="Known tracking parameters removed from redirect destinations"><svg aria-hidden="true"><use href="#i-scissors"/></svg><span><span class="num">{{num .TotalStripped}}</span> trackers cut</span></span>
+      <span class="badge" data-tone="danger" title="Known tracking parameters removed from redirect destinations"><svg aria-hidden="true"><use href="#i-scissors"/></svg><span>Known tracking parameters removed</span></span>
     </div>
   </div>
 
@@ -84,15 +84,6 @@
           <details class="more" id="composer-more">
             <summary class="more-summary"><svg aria-hidden="true"><use href="#i-hash"/></svg><span>Address, folder, tags and routing</span><svg class="more-caret" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
             <div class="more-body">
-              {{if .CustomDomains}}
-              <div>
-                <label class="label" for="domain">Domain</label>
-                <select id="domain" name="domain" class="input mono">
-                  <option value="">{{.DefaultDomain}}</option>
-                  {{range .CustomDomains}}<option value="{{.Domain}}">{{.Domain}}</option>{{end}}
-                </select>
-              </div>
-              {{end}}
               <div>
                 <label class="label" for="custom_slug">Custom slug</label>
                 <input type="text" id="custom_slug" name="custom_slug" class="input mono" placeholder="roadmap" minlength="2" maxlength="64" pattern="[A-Za-z0-9_-]{2,64}" title="2 to 64 letters, digits, hyphens or underscores">
@@ -149,7 +140,7 @@
   <section class="dash-files" aria-label="Your links">
     <div class="section-head">
       <h2>{{if .CurrentFolder}}{{range .Folders}}{{if eq $.CurrentFolder .ID}}{{.Name}}{{end}}{{end}}{{else if .CurrentTag}}Tagged #{{.CurrentTag}}{{else}}Your links{{end}}</h2>
-      <span class="count" id="link-count" data-total="{{len .Links}}">{{len .Links}}</span>
+      <span class="count" id="link-count" data-total="{{.Filtered}}">{{.Filtered}}</span>
       <span class="spacer"></span>
       <span class="hint faint hide-sm"><span class="num">{{num .TotalClicks}}</span> clicks across <span class="num">{{num .TotalLinks}}</span> links</span>
     </div>

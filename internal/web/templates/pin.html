@@ -15,7 +15,7 @@
   <form method="POST" action="/pin/{{.Slug}}" class="card card-pad pin-form">
     <input type="hidden" name="continue" value="browser">
     <label class="label" for="pin-input">PIN</label>
-    <input type="password" id="pin-input" name="pin" class="input mono pin-input" placeholder="••••" required autofocus autocomplete="one-time-code" inputmode="numeric" spellcheck="false">
+    <input type="password" id="pin-input" name="pin" class="input mono pin-input" placeholder="••••" required autofocus autocomplete="one-time-code" autocapitalize="none" maxlength="72" spellcheck="false">
     <button type="submit" class="btn btn-primary btn-lg btn-block"><svg aria-hidden="true"><use href="#i-lock"/></svg>Unlock</button>
     <p class="dl-fine">Short link: <span class="mono">/{{.Slug}}</span></p>
   </form>

@@ -5,6 +5,28 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A four-language settings area, reviewed CSV import with remapping and
+  selective undo, and separate portable and statistics exports.
+- Visitor guidance for PIN attempts, paused links, depleted click budgets
+  and expiry. Protected journeys can return without resubmitting a form.
+- A QR panel with PNG and SVG downloads, current status and explicit control
+  over sharing a title with QR-Forge.
+- Owner-scoped webhook editing, compact events, key rotation, active
+  expiry notifications, bounded delivery retries and last-attempt feedback.
+
+### Changed
+
+- The fallback library fetches the current owner's visible page. Settings
+  and visitor screens load their own bundles. Existing domains keep working
+  while the editor and CSV tools use the default host.
+- API secrets are revealed once in a non-cacheable response. A malformed
+  bearer credential cannot silently use a browser session. The CSV reader
+  handles empty tab-separated cells and spreadsheet formula prefixes.
+- The binary return rehearsal now checks daily counters on both sides of
+  the introduction of analytics in v0.12.0. No schema migration is required.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

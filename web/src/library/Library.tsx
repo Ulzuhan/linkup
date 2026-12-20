@@ -49,6 +49,7 @@ export function Side({ mobile = false }: { mobile?: boolean }) {
   const { v, q, setScope, open } = useLibrary(),
     { t, n, lang } = useI18n();
   const common = useText();
+  const scope = v.folders.some((f) => f.id===q.scope && f.id!=="0") ? "&folder="+encodeURIComponent(q.scope) : "";
   const item = (scope: string, name: string, amount: number, icon: React.ReactNode) => (
     <button
       type="button"
@@ -114,17 +115,12 @@ export function Side({ mobile = false }: { mobile?: boolean }) {
           </div>
         )}
         <div className="rail-tools">
-          <button
-            type="button"
-            aria-label={common.importCsv}
-            onClick={() => open({ kind: "import" }, mobile)}
-          >
+          <a href={"/settings?tab=import"+scope} aria-label={common.importCsv}>
             <Upload size={16} />
             <span>{common.importCsv}</span>
-          </button>
+          </a>
           <a
-            href="/api/links/export?scope=mine"
-            download
+            href={"/settings?tab=export"+scope}
             title={common.exportCsv}
             aria-label={common.exportCsv}
           >

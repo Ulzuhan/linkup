@@ -1,0 +1,126 @@
+import { dictionary } from "../dictionary.ts";
+export const labels = {
+  offline: [
+    "No se pudo confirmar la apertura. Comprueba la conexión antes de volver a intentarlo.",
+    "We couldn’t confirm the link opened. Check your connection before trying again.",
+    "Ouverture non confirmée. Vérifiez votre connexion avant de réessayer.",
+    "Der Aufruf konnte nicht bestätigt werden. Prüfe die Verbindung, bevor du es erneut versuchst.",
+  ],
+  pin: ["Enlace protegido", "Protected link", "Lien protégé", "Geschützter Link"],
+  enter: [
+    "Introduce el PIN que te ha dado quien compartió el enlace.",
+    "Enter the PIN from the person who shared this link.",
+    "Saisissez le code PIN fourni par la personne qui a partagé ce lien.",
+    "Gib die PIN ein, die du mit diesem Link erhalten hast.",
+  ],
+  pinLabel: ["PIN de acceso", "Access PIN", "Code PIN", "Zugangs-PIN"],
+  pinPrivate: [
+    "El destino permanece oculto hasta que introduzcas el PIN correcto.",
+    "The destination stays hidden until you enter the correct PIN.",
+    "La destination reste masquée jusqu’à la saisie du bon code.",
+    "Das Ziel bleibt verborgen, bis du die richtige PIN eingibst.",
+  ],
+  check: ["Comprobando…", "Checking…", "Vérification…", "Wird geprüft…"],
+  wait: [
+    "Demasiados intentos en este enlace. Puedes volver a probar en",
+    "Too many attempts on this link. Try again in",
+    "Trop de tentatives sur ce lien. Réessayez dans",
+    "Zu viele Versuche für diesen Link. Versuche es erneut in",
+  ],
+  unlocked: [
+    "Ya puedes volver a intentarlo.",
+    "You can now try again.",
+    "Vous pouvez réessayer maintenant.",
+    "Du kannst es jetzt erneut versuchen.",
+  ],
+  preview: [
+    "Antes de continuar",
+    "Before you continue",
+    "Avant de continuer",
+    "Bevor du fortfährst",
+  ],
+  previewHint: [
+    "Comprueba que reconoces el destino antes de abrir el enlace.",
+    "Check that you recognise the destination before opening this link.",
+    "Vérifiez que vous reconnaissez la destination avant d’ouvrir ce lien.",
+    "Prüfe vor dem Öffnen, ob dir das Ziel bekannt ist.",
+  ],
+  limit: [
+    "Este enlace tiene un límite de clics. La dirección completa se oculta hasta que continúes.",
+    "This link has a click limit. The full address is hidden until you continue.",
+    "Ce lien a un plafond de clics. L’adresse complète reste masquée jusqu’à ce que vous continuiez.",
+    "Dieser Link hat ein Klicklimit. Die vollständige Adresse bleibt verborgen, bis du fortfährst.",
+  ],
+  routed: [
+    "El destino final puede variar según el dispositivo, el idioma o la variante asignada.",
+    "The final destination may vary by device, language or assigned variant.",
+    "La destination finale peut varier selon l’appareil, la langue ou la variante attribuée.",
+    "Das endgültige Ziel kann je nach Gerät, Sprache oder zugewiesener Variante abweichen.",
+  ],
+  privacy: [
+    "La vista previa no consume clics. Continuar cuenta como un clic.",
+    "This preview uses no clicks. Continuing counts as one click.",
+    "Cet aperçu ne consomme aucun clic. Continuer compte pour un clic.",
+    "Diese Vorschau verbraucht keinen Klick. Nur das Fortfahren zählt als Klick.",
+  ],
+  cleaned: [
+    "Parámetros de rastreo eliminados",
+    "Tracking parameters removed",
+    "Paramètres de suivi retirés",
+    "Entfernte Tracking-Parameter",
+  ],
+  main: ["Destino principal", "Main destination", "Destination principale", "Hauptziel"],
+  paused: ["Enlace en pausa", "Link paused", "Lien en pause", "Link pausiert"],
+  pausedHint: [
+    "Quien creó el enlace lo ha desactivado temporalmente. Pídele que lo reactive o vuelve más tarde.",
+    "The owner has temporarily disabled this link. Ask them to reactivate it or check back later.",
+    "La personne qui a créé le lien l’a suspendu. Demandez-lui de le réactiver ou revenez plus tard.",
+    "Der Link wurde vorübergehend deaktiviert. Bitte den Absender um eine Freigabe oder versuche es später erneut.",
+  ],
+  expired: ["Enlace caducado", "Link expired", "Lien expiré", "Link abgelaufen"],
+  expiredHint: [
+    "El plazo de acceso ha terminado. Pide un enlace nuevo a la persona que te lo envió.",
+    "The access period has ended. Ask the person who sent you this link for a new one.",
+    "La période d’accès est terminée. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+    "Der Zugriffszeitraum ist vorbei. Bitte die Person, die dir den Link geschickt hat, um einen neuen Link.",
+  ],
+  spent: [
+    "Límite de clics alcanzado",
+    "Click limit reached",
+    "Plafond de clics atteint",
+    "Klicklimit erreicht",
+  ],
+  spentHint: [
+    "Ya se han usado todos los clics disponibles. Pide un nuevo enlace o una ampliación del límite.",
+    "All available clicks have been used. Ask the sender for a new link or a higher limit.",
+    "Tous les clics disponibles ont été utilisés. Demandez un nouveau lien ou une augmentation du plafond.",
+    "Alle verfügbaren Klicks sind aufgebraucht. Bitte um einen neuen Link oder ein höheres Limit.",
+  ],
+  missingHint: [
+    "Revisa si has copiado la dirección completa. Si es correcta, puede que hayan eliminado el enlace.",
+    "Check that you copied the whole address. If it is correct, the link may have been removed.",
+    "Vérifiez que vous avez copié l’adresse complète. Si elle est correcte, le lien a peut-être été supprimé.",
+    "Prüfe, ob du die vollständige Adresse kopiert hast. Ist sie korrekt, wurde der Link möglicherweise gelöscht.",
+  ],
+  retry: [
+    "Comprobar disponibilidad",
+    "Check availability",
+    "Vérifier la disponibilité",
+    "Verfügbarkeit prüfen",
+  ],
+  redirect: ["Redirección", "Redirect", "Redirection", "Weiterleitung"],
+  qrHint: [
+    "Abre solo el enlace corto en el editor de QR-Forge.",
+    "Open just the short link in the QR-Forge editor.",
+    "Ouvrir uniquement le lien court dans l’éditeur QR-Forge.",
+    "Nur den Kurzlink im QR-Forge-Editor öffnen.",
+  ],
+  noProfile: [
+    "LinkUp cuenta clics sin crear perfiles de visitantes.",
+    "LinkUp counts clicks without building visitor profiles.",
+    "LinkUp compte les clics sans créer de profils de visiteurs.",
+    "LinkUp zählt Klicks, ohne Besucherprofile zu erstellen.",
+  ],
+} as const;
+export const words = dictionary(labels);
+export type Key = keyof typeof labels;

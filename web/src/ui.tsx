@@ -87,6 +87,7 @@ export function Modal({
       aria-labelledby={id}
       className="lu-modal"
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         if (!busy) close();
       }}

@@ -14,6 +14,23 @@ PRE_ANALYTICS = MODULE["PRE_ANALYTICS_SOURCE"]
 
 
 class ImageSchema(unittest.TestCase):
+    def test_measured_predecessor_and_legacy_clicks_stay_distinct(self):
+        check = MODULE["check_initial_report"]
+        today = 30 * 86400
+        report = dict(today=today, firstDay=today, todayClicks=1, daily=[None] * 14)
+        check(report, today)
+        with self.assertRaises(AssertionError):
+            check(report, None)
+        report["todayClicks"] = 0
+        check(report, None)
+        with self.assertRaises(AssertionError):
+            check(report, today)
+        report.update(today=today + 86400, daily=[None] * 13 + [1])
+        check(report, today)
+        report["daily"][-1] = 0
+        with self.assertRaises(AssertionError):
+            check(report, today)
+
     def database(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)

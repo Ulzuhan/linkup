@@ -2,8 +2,8 @@
 
 ## Getting it running
 
-The release and CI toolchain is Go **1.27.1**, also selected by the `toolchain`
-directive in `go.mod`. The language minimum remains 1.25 for comparison and
+The release and CI toolchain is Go **1.27.5**, also selected by the `toolchain`
+directive in `go.mod`. The language minimum is 1.26 for comparison and
 compatibility, not as a recommendation to deploy an unsupported compiler.
 CI and Docker use `GOTOOLCHAIN=local` so they cannot silently switch compilers.
 No CGO in the release binary — the SQLite driver is pure Go. Race tests require
@@ -36,7 +36,7 @@ missing entrypoint for a whole day.
 ## Reproducible authorization microbenchmarks
 
 ```bash
-GOMAXPROCS=1 GOTOOLCHAIN=go1.27.1 go test -p 1 -run '^$' -bench BenchmarkLiveOIDC -benchtime=1s -count=3 ./internal/services
+GOMAXPROCS=1 GOTOOLCHAIN=go1.27.5 go test -p 1 -run '^$' -bench BenchmarkLiveOIDC -benchtime=1s -count=3 ./internal/services
 ```
 
 Fixtures use a temporary SQLite database and a signed HTTP test identity provider.

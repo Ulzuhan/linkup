@@ -14,29 +14,23 @@ import (
 )
 
 type DashboardHandler struct {
-	cfg           *config.Config
-	linkService   *services.LinkService
-	domainService *services.DomainService
-	folderService *services.FolderService
-	authService   *services.AuthService
-	renderer      *web.Renderer
+	cfg         *config.Config
+	linkService *services.LinkService
+	authService *services.AuthService
+	renderer    *web.Renderer
 }
 
 func NewDashboardHandler(
 	cfg *config.Config,
 	linkService *services.LinkService,
-	domainService *services.DomainService,
-	folderService *services.FolderService,
 	authService *services.AuthService,
 	renderer *web.Renderer,
 ) *DashboardHandler {
 	return &DashboardHandler{
-		cfg:           cfg,
-		linkService:   linkService,
-		domainService: domainService,
-		folderService: folderService,
-		authService:   authService,
-		renderer:      renderer,
+		cfg:         cfg,
+		linkService: linkService,
+		authService: authService,
+		renderer:    renderer,
 	}
 }
 
@@ -49,17 +43,10 @@ type dashboardPage struct {
 	Lang, Label, Back, Forward string
 }
 
-func fallbackPage(r *http.Request, links []models.Link) dashboardPage {
-	const size = 25
+func fallbackPage(r *http.Request, data services.DashboardPage) dashboardPage {
 	q := r.URL.Query()
-	index, err := strconv.Atoi(q.Get("page"))
-	if err != nil {
-		index = 1
-	}
-	last := max(1, (len(links)+size-1)/size)
-	index = min(max(index, 1), last)
-	start := (index - 1) * size
-	page := dashboardPage{Rows: links[start:min(start+size, len(links))], Index: index, Last: last}
+	index, last := data.Page, data.Last
+	page := dashboardPage{Rows: data.Links, Index: index, Last: last}
 	if last == 1 {
 		return page
 	}
@@ -141,130 +128,24 @@ func (h *DashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var links []models.Link
-	var folders []models.Folder
-	var domains []models.CustomDomain
-	var totalClicks int
-	var totalLinks int
-	var activeLinks, protectedLinks, totalStripped int
-	var lastClickAt int64
-	folderCounts := map[string]int{}
-
-	flashSuccess := r.URL.Query().Get("success")
-	flashError := r.URL.Query().Get("error")
-	folderFilter := r.URL.Query().Get("folder")
-	tagFilter := r.URL.Query().Get("tag")
-
-	currentUser := models.UserSession{}
-	if session != nil {
-		currentUser = *session
-		userLinks, err := h.linkService.ListByUser(session.UserID, session.IsAdmin)
-		if err == nil {
-			folders, _ = h.folderService.List(session.UserID, session.IsAdmin)
-			domains, _ = h.domainService.List(session.UserID, session.IsAdmin)
-
-			// Filter in place. This slice is private to the request.
-			links = userLinks[:0]
-			for _, l := range userLinks {
-				totalClicks += l.ClickCount
-
-				// The tiles at the top read the whole collection, not the
-				// filtered view: a folder with three links still sits under
-				// the same totals.
-				if !l.IsExpired() {
-					activeLinks++
-				}
-				if l.HasPIN || (l.ExpiresAt != nil && *l.ExpiresAt > 0) || (l.MaxClicks != nil && *l.MaxClicks > 0) {
-					protectedLinks++
-				}
-				if l.LastClickedAt != nil && *l.LastClickedAt > lastClickAt {
-					lastClickAt = *l.LastClickedAt
-				}
-				if l.FolderID != nil {
-					folderCounts[*l.FolderID]++
-				}
-				// What was stripped is not stored — only the result is — so
-				// it is recomputed from the original. Cheap: a parse per link.
-				if _, stripped, err := services.CleanURL(l.OriginalURL, h.cfg.PublicHost); err == nil {
-					totalStripped += len(stripped)
-				}
-
-				// Apply folder filter
-				if folderFilter != "" && (l.FolderID == nil || *l.FolderID != folderFilter) {
-					continue
-				}
-
-				// Apply tag filter
-				if tagFilter != "" {
-					hasTag := false
-					for _, t := range l.Tags {
-						if strings.EqualFold(t, tagFilter) {
-							hasTag = true
-							break
-						}
-					}
-					if !hasTag {
-						continue
-					}
-				}
-
-				links = append(links, l)
-			}
-			totalLinks = len(userLinks)
-		}
+	q := r.URL.Query()
+	page, parseErr := strconv.Atoi(q.Get("page"))
+	if parseErr != nil {
+		page = 1
 	}
-
-	data := models.DashboardData{
-		User:           currentUser,
-		Links:          links,
-		Folders:        folders,
-		CustomDomains:  domains,
-		CurrentFolder:  folderFilter,
-		CurrentTag:     tagFilter,
-		TotalLinks:     totalLinks,
-		TotalClicks:    totalClicks,
-		ActiveLinks:    activeLinks,
-		ProtectedLinks: protectedLinks,
-		TotalStripped:  totalStripped,
-		LastClickAt:    lastClickAt,
-		FolderCounts:   folderCounts,
-		PublicHost:     h.cfg.PublicHost,
-		DefaultDomain:  h.cfg.DefaultDomain,
-		QRForgeURL:     h.cfg.QRForgeURL,
-		AccountURL:     h.cfg.AccountURL,
-		EnrollURL:      h.cfg.EnrollURL,
-		IsAdmin:        currentUser.IsAdmin,
-		FlashSuccess:   flashSuccess,
-		FlashError:     flashError,
+	data, err := h.linkService.DashboardPage(r.Context(), session.UserID, q.Get("folder"), q.Get("tag"), page)
+	if err != nil {
+		linkError(w, h.renderer, *session, h.cfg.QRForgeURL, nil, err)
+		return
 	}
-
-	w.WriteHeader(http.StatusOK)
 	_ = h.renderer.Render(w, "dashboard.html", map[string]interface{}{
-		"Title":          "Dashboard",
-		"User":           data.User,
-		"Links":          data.Links,
-		"Page":           fallbackPage(r, data.Links),
-		"Folders":        data.Folders,
-		"CustomDomains":  data.CustomDomains,
-		"CurrentFolder":  data.CurrentFolder,
-		"CurrentTag":     data.CurrentTag,
-		"Nav":            "links",
-		"Shell":          "app",
-		"TotalLinks":     data.TotalLinks,
-		"TotalClicks":    data.TotalClicks,
-		"ActiveLinks":    data.ActiveLinks,
-		"ProtectedLinks": data.ProtectedLinks,
-		"TotalStripped":  data.TotalStripped,
-		"LastClickAt":    data.LastClickAt,
-		"FolderCounts":   data.FolderCounts,
-		"PublicHost":     data.PublicHost,
-		"DefaultDomain":  data.DefaultDomain,
-		"QRForgeURL":     data.QRForgeURL,
-		"AccountURL":     data.AccountURL,
-		"EnrollURL":      data.EnrollURL,
-		"IsAdmin":        data.IsAdmin,
-		"FlashSuccess":   data.FlashSuccess,
-		"FlashError":     data.FlashError,
+		"Title": "Dashboard", "User": *session, "Links": data.Links, "Filtered": data.Filtered,
+		"Page": fallbackPage(r, data), "Folders": data.Folders, "FolderCounts": data.FolderCounts,
+		"TotalLinks": data.Total, "TotalClicks": data.Clicks,
+		"CurrentFolder": q.Get("folder"), "CurrentTag": q.Get("tag"),
+		"Nav": "links", "Shell": "app", "PublicHost": h.cfg.PublicHost, "DefaultDomain": h.cfg.DefaultDomain,
+		"QRForgeURL": h.cfg.QRForgeURL, "AccountURL": h.cfg.AccountURL, "EnrollURL": h.cfg.EnrollURL,
+		"IsAdmin": session.IsAdmin, "FlashSuccess": q.Get("success"), "FlashError": q.Get("error"),
 	})
 }
 

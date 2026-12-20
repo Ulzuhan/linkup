@@ -8,7 +8,7 @@ import {
   useRef,
   type RefObject,
 } from "react";
-import { api, failure, type Domain } from "../model";
+import { api, failure } from "../model";
 import { useText } from "../ui";
 import { useI18n, useLibrary, linkedFolder, type Link as Item } from "../library/model";
 import { words, type Key } from "./i18n";
@@ -79,31 +79,6 @@ function useDecision(d: Draft, visitor: Visitor, saved: boolean) {
   };
 }
 
-function useDomains(saved: boolean) {
-  const [list, setList] = useState<Domain[]>([]);
-  const [error, fail] = useState<ReturnType<typeof failure>>();
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    if (saved) return;
-    const cancel = new AbortController();
-    api<{ domains: Domain[] }>("domains", "GET", undefined, cancel.signal)
-      .then((data) => {
-        if (!cancel.signal.aborted) setList(data.domains.filter((d) => d.is_verified));
-      })
-      .catch((e) => {
-        if (!cancel.signal.aborted) fail(failure(e));
-      });
-    return () => cancel.abort();
-  }, [saved, attempt]);
-  return {
-    domains: list,
-    domainError: error,
-    refreshDomains: () => {
-      fail(undefined);
-      retry((n) => n + 1);
-    },
-  };
-}
 function firstPanel(d: Draft): Panel | null {
   if (
     d.paused ||
@@ -153,7 +128,6 @@ function useEditorState({ item, guard, simulate }: EditorProps) {
   const [manual, stash] = useState("");
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const counter = useRef(0);
-  const domainInfo = useDomains(saved);
   const preview = useDecision(d, visitor, saved);
   const { decision, fault, pending } = preview;
   const dirtyNow = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -339,7 +313,6 @@ function useEditorState({ item, guard, simulate }: EditorProps) {
     revert,
     leave,
     back,
-    ...domainInfo,
     ...preview,
   };
 }

@@ -234,6 +234,35 @@ new version starts again. Defer A/B edits during a return. Read
 Restoring a stale database would discard intervening writes and could
 undo revocations.
 
+## Transferring links and webhook delivery after v0.12.0
+
+This update keeps the v0.12.0 schema and contracts. It requires no new
+hostname, DNS, provider or volume. Keep the existing public host and session
+secret. Verify `LINKUP_QRFORGE_URL` points to the intended QR-Forge instance.
+Review [ADR 0007](docs/decisions/0007-transfers-and-integrations.md) and check
+the capacity and privacy expectations of existing webhook receivers.
+Full subscriptions continue to send the historical link object. An active
+expiry subscription can receive future expirations without a visitor.
+
+Before stopping the writer, let users complete pending transfers and
+allow time for webhook deliveries. Preview tokens, undo receipts, delivery
+feedback and queued retries are in memory. Normal shutdown drains within
+its time budget. A forced exit can drop deliveries. Check for outstanding
+imports in the library before retrying them after a restart.
+
+Keep a private verified SQLite backup including committed WAL. Stop the
+current writer before starting its replacement. Check readiness, link
+identities, daily and lifetime counts, variant revisions, subscription
+modes and revocations across the switch. Use isolated fixtures to test
+writes and visits. A passive check must leave click counts unchanged.
+
+For an image return, stop the candidate and run the verified v0.12.0
+image against the same current database. That version still records daily
+clicks. Its dispatcher ignores compact event names. Leave those subscriptions
+untouched while running the older version. Preserve the current database,
+including new imported links and revoked keys. Never roll it back as part
+of an image return.
+
 ## Upgrading
 
 For 0.9.3 and later, remove any old `healthcheck.test` override that runs

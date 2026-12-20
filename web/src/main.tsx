@@ -4,42 +4,24 @@ import { cfg, main, Locale, Btn } from "./ui";
 import { useShell } from "./shell";
 import { words } from "./library/i18n";
 import { Dashboard } from "./Dashboard";
-import { Settings } from "./Settings";
-import { Landing, PublicPage } from "./Public";
+import { Landing } from "./Public";
 
 const initial = new URLSearchParams(location.search);
 function App() {
   const { lang, t } = useShell();
-  const [notice, show] = useState(initial.has("error") ? "error" : initial.has("success") ? "ok" : "");
+  const [notice, show] = useState(
+    initial.has("error") ? "error" : initial.has("success") ? "ok" : "",
+  );
   useEffect(() => {
-    if (!["dashboard", "landing", "settings"].includes(cfg.screen ?? "")) return;
+    if (!["dashboard", "landing"].includes(cfg.screen ?? "")) return;
     const url = new URL(location.href);
-    for (const key of ["success", "error", "new_key"]) url.searchParams.delete(key);
+    for (const key of ["success", "error"]) url.searchParams.delete(key);
     history.replaceState(null, "", url);
-    initial.delete("new_key");
   }, []);
   useEffect(() => {
-    const title =
-      cfg.screen === "landing"
-        ? t.hero + " " + t.hero2
-        : cfg.screen === "dashboard"
-          ? words(lang).links
-          : cfg.screen === "settings"
-            ? t.settings
-            : cfg.screen === "pin"
-              ? t.pinHead
-              : cfg.screen === "preview"
-                ? t.preview
-                : cfg.code === "410"
-                  ? t.ended
-                  : cfg.code === "404"
-                    ? t.notFound
-                    : cfg.code === "503"
-                      ? t.unavailable
-                      : t.failed;
+    const title = cfg.screen === "landing" ? t.hero + " " + t.hero2 : words(lang).links;
     document.title = title + " · LinkUp";
-  }, [t]);
-  const [key] = useState(() => initial.get("new_key") || "");
+  }, [t, lang]);
   return (
     <Locale.Provider value={t}>
       <div className={cfg.screen === "dashboard" ? "lu lu-library" : "lu"}>
@@ -49,15 +31,7 @@ function App() {
             <Btn icon="x" label={t.close} onClick={() => show("")} />
           </div>
         )}
-        {cfg.screen === "landing" ? (
-          <Landing />
-        ) : cfg.screen === "dashboard" ? (
-          <Dashboard lang={lang} />
-        ) : cfg.screen === "settings" ? (
-          <Settings newKey={key} />
-        ) : (
-          <PublicPage />
-        )}
+        {cfg.screen === "landing" ? <Landing /> : <Dashboard lang={lang} />}
       </div>
     </Locale.Provider>
   );

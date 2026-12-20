@@ -185,7 +185,20 @@ def credentials(now):
             "key_hash": hashlib.sha256(api_key.encode()).hexdigest(), "key_id":"oidc-subject-v2:synthetic-fixture"}
 
 
-def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False):
+def check_initial_report(report, initial_day):
+    # A measured predecessor already counted the printed visit. Earlier
+    # versions have no attributable day. Never fabricate one on upgrade.
+    today = report["today"]
+    assert report["todayClicks"] == int(initial_day == today)
+    daily = report["daily"]
+    assert len(daily) in (14, 60, 180)
+    for index, value in enumerate(daily):
+        day = today - (len(daily) - index) * 86400
+        expected = int(initial_day == day) if day >= report["firstDay"] else None
+        assert value == expected
+
+
+def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False, initial_day=None):
     issuer = "https://id.example.invalid/auth/v1"
     class Provider(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -228,7 +241,8 @@ def oidc_smoke(image, data, auth, expected, key_expected=None, exercise=False):
                 assert request(base, "/api/library")[0] == 401
                 assert request(base, "/api/library/analytics")[0] == 401
                 status, body, _ = request(base, "/api/library/analytics", headers=cookie)
-                assert status == 200 and json.loads(body)["todayClicks"] == 0
+                assert status == 200
+                check_initial_report(json.loads(body), initial_day)
                 status, body, _ = request(base, "/api/library", headers=cookie)
                 assert status == 200
                 library = json.loads(body)
@@ -322,6 +336,12 @@ def rehearse_storage(args):
             db.execute("INSERT INTO api_keys VALUES(?,?,?,?,?,?,?)", (auth["key_id"], "dev-user-id", "key", "prefix", auth["key_hash"], None, now))
             db.execute("INSERT INTO webhooks VALUES(?,?,?,?,?,?,?)", ("webhook", "sub", "https://example.org/hook", "synthetic", "link.created", 0, now))
             db.commit();integrity(db);schema(db, initial_source=args.baseline_source);inventory(data)
+            measured = args.baseline_source not in (PRE_ANALYTICS_SOURCE, PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE)
+            initial_day = None
+            if measured:
+                [(initial_day, count)] = db.execute(
+                    "SELECT day,click_count FROM link_daily_clicks WHERE link_id=?", (ids["printed"],))
+                assert count == 1 and initial_day % 86400 == 0
             original_identity = db.execute("SELECT id,slug,created_by,created_at FROM links ORDER BY id").fetchall()
             source = sqlite3.connect("file:" + str(data / "linkup.db") + "?mode=ro", uri=True)
             backup = sqlite3.connect(root / "backup.db");source.backup(backup);integrity(backup);schema(backup, initial_source=args.baseline_source)
@@ -329,7 +349,7 @@ def rehearse_storage(args):
             assert backup.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (1,)
             backup.close();source.close();db.close()
         oidc_smoke(args.baseline, data, auth, 200)
-        oidc_smoke(args.candidate, data, auth, 200, exercise=True)
+        oidc_smoke(args.candidate, data, auth, 200, exercise=True, initial_day=initial_day)
         # Primary credentials now come from POST /api/keys, not seeded hashes.
         auth["original_api_key"] = auth["api_key"]
         auth["api_key"] = auth["route_key"]
@@ -337,11 +357,11 @@ def rehearse_storage(args):
         # Keys created through the candidate's real route must remain usable after the return.
         oidc_smoke(args.baseline, data, auth, 200)
         with serve(args.candidate, data) as base:
-            # None of the totals from the original image may be backdated.
+            # Verify complete UTC days as well as the current partial day.
             code, report, _ = request(base, "/api/library/analytics?days=90")
             report = json.loads(report)
-            assert code == 200 and report["daily"] == [None] * 180
-            assert report["todayClicks"] == 0
+            assert code == 200 and len(report["daily"]) == 180
+            check_initial_report(report, initial_day)
             assert next(x for x in report["links"] if x["id"] == ids["printed"])["lifetime"] == 1
             archived_id = create(base, "split-proof", "https://example.org/root")
             update(base, archived_id, ab_variants=[dict(name="old", weight=100, target_url="https://example.org/old")])
@@ -365,7 +385,7 @@ def rehearse_storage(args):
             db = sqlite3.connect(data / "linkup.db");db.execute("DELETE FROM oidc_sessions WHERE id='revoked'")
             db.execute("DELETE FROM api_keys WHERE id IN (?,?)", (auth["key_id"], auth["route_key_id"]));db.execute("INSERT INTO oidc_logout_jtis VALUES(?,?)", ("logout", now + 3600));db.commit()
             assert db.execute("SELECT revision,variant,click_count FROM link_daily_clicks WHERE link_id=?", (archived_id,)).fetchall() == [(1, "old", 1)]
-            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1,)
+            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1 + int(measured),)
             assert db.execute("SELECT COUNT(*) FROM link_measurement WHERE link_id=?", (ids["deleted"],)).fetchone() == (0,)
             integrity(db);schema(db);db.close()
         with serve(args.baseline, data) as base:
@@ -385,15 +405,15 @@ def rehearse_storage(args):
             assert db.execute("SELECT click_count FROM links WHERE id=?", (ids["printed"],)).fetchone() == (3,)
             assert db.execute("SELECT id,slug,created_by,created_at FROM links WHERE id IN (?,?,?,?) ORDER BY id", tuple(ids[name] for name in ("printed", "paused", "deleted", "budget"))).fetchall() == [row for row in original_identity if row[0] != ids["deleted"]]
             db.close()
-        # Older binaries only advance the lifetime count. On re-entry, leave
-        # the previously measured day untouched and reconcile its checkpoint.
+        # 0.12 and later count daily visits during the return as well.
+        # Pre-analytics binaries advance only the lifetime count.
         with serve(args.candidate, data) as base:
             code, report, _ = request(base, "/api/library/analytics?link=" + ids["printed"])
             report = json.loads(report)
             assert code == 200 and report["links"][0]["lifetime"] == 3
             db = sqlite3.connect(data / "linkup.db")
             assert db.execute("SELECT accounted FROM link_measurement WHERE link_id=?", (ids["printed"],)).fetchone() == (3,)
-            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1,)
+            assert db.execute("SELECT SUM(click_count) FROM link_daily_clicks WHERE link_id=?", (ids["printed"],)).fetchone() == (1 + 2 * int(measured),)
             integrity(db);schema(db);db.close()
         oidc_smoke(args.candidate, data, auth, 401)
         oidc_smoke(args.baseline, data, auth, 401)

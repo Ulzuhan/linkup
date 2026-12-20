@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Download,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -40,7 +39,7 @@ import { CopyButton, FolderName, Spark, Status } from "./components";
 import { Side, SortOptions } from "./Library";
 import { words as editorWords } from "../editor/i18n";
 type DrawerPanel = Exclude<Panel, { kind: "form" }>;
-import { cfg, useText } from "../ui";
+import { QRPanel } from "./QRPanel";
 import { hostFor } from "./model";
 
 function Footer({
@@ -256,44 +255,6 @@ function Activity() {
         })}
       </ol>
     </>
-  );
-}
-function QR({ row }: { row: Link }) {
-  const { t } = useI18n(),
-    common = useText();
-  const base = "/api/links/" + encodeURIComponent(row.id) + "/qr.";
-  const url = protocol(row);
-  const params = new URLSearchParams({ url, title: row.title, from: "linkup" });
-  return (
-    <div className="qr-preview">
-      <img width="216" height="216" src={base + "png"} alt={t.qr + " · " + row.title} />
-      <div className="mono">{url}</div>
-      <p className="explainer">{t.qrInfo}</p>
-      <div className="qr-actions">
-        {["png", "svg"].map((ext) => (
-          <a
-            key={ext}
-            className={"button " + (ext === "png" ? "primary" : "secondary")}
-            href={base + ext}
-            download={"linkup-" + row.slug + "." + ext}
-          >
-            <Download />
-            {ext.toUpperCase()}
-          </a>
-        ))}
-      </div>
-      {cfg.forge && (
-        <a
-          target="_blank"
-          className="text-btn"
-          rel="noreferrer"
-          href={cfg.forge + "/new?" + params}
-        >
-          {common.design}
-          <ArrowRight size={15} />
-        </a>
-      )}
-    </div>
   );
 }
 function Details({ row }: { row: Link }) {
@@ -513,7 +474,7 @@ function Content({ p }: { p: DrawerPanel }) {
     case "details":
       return <Details row={p.item} />;
     case "qr":
-      return <QR row={p.item} />;
+      return <QRPanel row={p.item} />;
     case "manual":
       return (
         <>
@@ -558,8 +519,6 @@ function Content({ p }: { p: DrawerPanel }) {
           />
         </>
       );
-    case "import":
-      return null;
     case "pause":
     case "resume":
       return (
@@ -611,8 +570,6 @@ export function Dialog({
         return p.folder ? t.rename : t.addFolder;
       case "chart":
         return t.activity;
-      case "import":
-        return "";
       case "manual":
         return t.copy;
       case "pause":

@@ -97,10 +97,13 @@ func TestLaVistaPreviaLlevaLaIntencion(t *testing.T) {
 	// el texto crudo mediría el escapado en vez del enlace.
 	enlace := html.UnescapeString(cuerpo)
 
-	for _, trozo := range []string{"/new?url=", "from=linkup", "title=Un+t%C3%ADtulo"} {
+	for _, trozo := range []string{"/new?url=", "from=linkup", "%2Fintencion"} {
 		if !strings.Contains(enlace, trozo) {
 			t.Errorf("falta %q en la vista previa", trozo)
 		}
+	}
+	if strings.Contains(enlace, "title="+"Un+") || strings.Contains(enlace, "Un título") || strings.Contains(enlace, "&title=") {
+		t.Error("a public QR handoff must not disclose the private library title")
 	}
 	if strings.Contains(enlace, "?text=") {
 		t.Error("sigue el formato viejo del enlace a QR-Forge")
@@ -118,7 +121,7 @@ func TestElPanelPideSuPropioQR(t *testing.T) {
 	if _, _, err := links.Create(models.CreateLinkRequest{
 		URL:        "https://example.com/x",
 		CustomSlug: "panel-qr",
-	}, "dev-user"); err != nil {
+	}, "dev-user-id"); err != nil {
 		t.Fatalf("no se pudo crear el enlace: %v", err)
 	}
 
@@ -126,11 +129,54 @@ func TestElPanelPideSuPropioQR(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	cuerpo := rec.Body.String()
 
+	if !strings.Contains(cuerpo, "/panel-qr") {
+		t.Fatal("the personal fallback must include the signed-in subject's link")
+	}
 	// El botón de QR-Forge es condicional: un autoalojado sin instancia no debe
 	// ver un enlace a la nuestra. Aquí la configuración de pruebas sí la tiene.
 	for _, trozo := range []string{`id="qr-image"`, `id="qr-png"`, "data-id=", "Design in QR-Forge"} {
 		if !strings.Contains(cuerpo, trozo) {
 			t.Errorf("falta %q en el panel", trozo)
 		}
+	}
+}
+
+func TestQRStatusUsesTheSamePrintedAddressWithoutOpening(t *testing.T) {
+	h, links, _, done := setupTestServer(t)
+	defer done()
+	link, _, err := links.Create(models.CreateLinkRequest{
+		URL: "https://private.example/not-public", CustomSlug: "printed-status", Title: "Owner-only title", PIN: "demo-value",
+	}, "dev-user-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := links.Create(models.CreateLinkRequest{URL: "https://another.example/not-my-row", CustomSlug: "other-printed"}, "another"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(get(t, h, "/").Body.String(), "other-printed") {
+		t.Fatal("another account in the personal fallback")
+	}
+	for _, state := range []string{"active", "paused"} {
+		if state == "paused" {
+			active := false
+			if _, err := links.Update(link.ID, models.UpdateLinkRequest{IsActive: &active}, "dev-user-id", false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		check := get(t, h, "/api/links/"+link.ID+"/qr")
+		body := check.Body.String()
+		if !strings.Contains(body, `"short_url":"http://localhost:3464/printed-status"`) || !strings.Contains(body, `"state":"`+state+`"`) || !strings.Contains(body, `"has_pin":true`) || strings.Contains(body, "private.example") || strings.Contains(body, "Owner-only") || strings.Contains(body, "demo-value") {
+			t.Fatalf("invalid QR metadata %s", body)
+		}
+		for _, ext := range []string{".png", ".svg", ""} {
+			rr := get(t, h, "/api/links/"+link.ID+"/qr"+ext)
+			if rr.Code != 200 || !strings.Contains(rr.Header().Get("Cache-Control"), "no-store") {
+				t.Fatal("QR persisted in cache")
+			}
+		}
+	}
+	latest, err := links.GetByID(link.ID)
+	if err != nil || latest.ClickCount != 0 || latest.LastClickedAt != nil {
+		t.Fatal("QR preview counted a click")
 	}
 }

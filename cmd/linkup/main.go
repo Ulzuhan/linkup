@@ -66,6 +66,11 @@ func main() {
 
 	// 4. Initialize services
 	webhookService := services.NewWebhookService(db)
+	expiryDone := make(chan struct{})
+	go func() {
+		defer close(expiryDone)
+		webhookService.WatchExpiry(maintenance)
+	}()
 	linkService := services.NewLinkService(db, cache, webhookService, cfg.PublicHost)
 	domainService := services.NewDomainService(db)
 	folderService := services.NewFolderService(db)
@@ -143,5 +148,10 @@ func main() {
 		log.Printf("[SHUTDOWN] Server forced to shutdown: %v", err)
 	}
 
-	log.Println("[SHUTDOWN] LinkUp stopped cleanly. Goodbye!")
+	stopMaintenance()
+	<-expiryDone
+	if err := webhookService.Drain(ctx); err != nil {
+		log.Print("[SHUTDOWN] Stopped pending webhook deliveries at the shutdown deadline.")
+	}
+	log.Println("[SHUTDOWN] LinkUp stopped.")
 }

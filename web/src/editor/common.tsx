@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import {
-  ArrowDownToLine,
   Check,
   ChevronDown,
   Copy,
@@ -19,7 +18,7 @@ import {
   Languages,
   ClipboardCheck,
 } from "lucide-react";
-import { protocol } from "../library/model";
+import { QRPanel } from "../library/QRPanel";
 import { useEditor } from "./controller";
 import {
   validTag,
@@ -175,7 +174,7 @@ export function CopyButton({
   );
 }
 export function QR({ large = false }: { large?: boolean }) {
-  const { t, item, dialog, labels } = useEditor();
+  const { t, item, dialog } = useEditor();
   const code = item?.slug || "";
   const [fail, setFail] = useState("");
   if (!item)
@@ -200,21 +199,7 @@ export function QR({ large = false }: { large?: boolean }) {
       onError={() => setFail(code)}
     />
   );
-  if (large)
-    return (
-      <div className="share-body">
-        <div className="qr-large">{img}</div>
-        <code>{protocol(item)}</code>
-        <p>{labels.qrInfo}</p>
-        <div className="share-actions">
-          <CopyButton large text={protocol(item)} label={t.copy} />
-          <a className="btn primary" download={"LinkUp-" + code + ".png"} href={src}>
-            <ArrowDownToLine size={17} />
-            {t.download}
-          </a>
-        </div>
-      </div>
-    );
+  if(large)return <QRPanel row={item}/>;
   return (
     <button
       type="button"

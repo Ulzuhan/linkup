@@ -76,6 +76,11 @@ func (h *PinHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if locked, remaining := h.guard.Locked(link.ID); locked {
+		h.renderRejection(w, r, slug, remaining)
+		return
+	}
+
 	_ = h.renderer.Render(w, "pin.html", map[string]interface{}{
 		"User":       h.cabecera(r),
 		"Title":      "Enter PIN - " + slug,
@@ -107,29 +112,38 @@ func (h *PinHandler) Verify(w http.ResponseWriter, r *http.Request) {
 	// Read only the request body, never a PIN in the URL. Slow uploads
 	// must not hold the per-link verification slot.
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	inline := r.PostFormValue("continue") == "inline" && r.Header.Get("Accept") == "application/json"
 	pinInput := strings.TrimSpace(r.PostFormValue("pin"))
 	current, target, wait, err := h.tryPIN(r, domain, link, pinInput)
 	switch {
 	case errors.Is(err, services.ErrPINRequired):
+		if inline {
+			sendJSON(w, http.StatusConflict, map[string]string{"error": "link_changed"})
+			return
+		}
 		// The link or its PIN changed while the form was being checked.
 		http.Redirect(w, r, "/pin/"+slug, http.StatusSeeOther)
 		return
 	case errors.Is(err, errPINRejected):
-		code, message := http.StatusUnauthorized, "Incorrect PIN code. Please try again."
-		if wait > 0 {
-			code = http.StatusTooManyRequests
-			message = "Too many attempts on this link. Try again in " + humanWait(wait) + "."
-			w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+		if inline {
+			status := http.StatusUnauthorized
+			if wait > 0 {
+				status = http.StatusTooManyRequests
+				w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+			}
+			sendJSON(w, status, map[string]string{"error": "pin_rejected"})
+			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(code)
-		_ = h.renderer.Render(w, "pin.html", map[string]interface{}{
-			"User": h.cabecera(r), "Title": "Enter PIN - " + slug, "Slug": slug,
-			"Error": message, "QRForgeURL": h.cfg.QRForgeURL,
-		})
+		h.renderRejection(w, r, slug, wait)
 		return
 	case err != nil:
 		linkError(w, h.renderer, h.cabecera(r), h.cfg.QRForgeURL, current, err)
+		return
+	}
+	// A fetch followed by a standalone navigation keeps the POST out of
+	// history. Back cannot resubmit a PIN or debit another click.
+	if inline {
+		sendJSON(w, http.StatusOK, map[string]string{"target": target})
 		return
 	}
 	if r.PostFormValue("continue") == "browser" {
@@ -137,6 +151,21 @@ func (h *PinHandler) Verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectTarget(w, r, target, current.RedirectType)
+}
+
+func (h *PinHandler) renderRejection(w http.ResponseWriter, r *http.Request, slug string, wait time.Duration) {
+	code, message := http.StatusUnauthorized, "Incorrect PIN code. Please try again."
+	if wait > 0 {
+		code = http.StatusTooManyRequests
+		message = "Too many attempts on this link. Try again in " + humanWait(wait) + "."
+		w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	_ = h.renderer.Render(w, "pin.html", map[string]interface{}{
+		"User": h.cabecera(r), "Title": "Enter PIN - " + slug, "Slug": slug,
+		"Error": message, "Retry": w.Header().Get("Retry-After"), "QRForgeURL": h.cfg.QRForgeURL,
+	})
 }
 
 var errPINRejected = errors.New("PIN rejected")

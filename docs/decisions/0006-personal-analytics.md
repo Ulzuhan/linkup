@@ -1,6 +1,6 @@
 # ADR 0006 · Personal click reports and A/B revisions
 
-- Status · Proposed for local review
+- Status · Accepted for supervised deployment
 - Date · 2026-12-20
 
 ## Scope

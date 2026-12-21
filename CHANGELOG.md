@@ -5,6 +5,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-21
+
+### Changed
+
+- Add OneLeft to the app switcher in all four languages.
+
 ## [0.13.0] - 2026-12-20
 
 ### Added

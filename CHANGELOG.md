@@ -5,6 +5,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-23
+
 ### Fixed
 
 - Preserve literal apostrophes, cleared titles, carriage returns and

@@ -42,6 +42,16 @@ func csvTime(n int64) string {
 // configuration, statistics carry no targets and neither contains a PIN.
 // Older API clients still see the original first eleven columns.
 func (s *CSVService) ExportContext(ctx context.Context, w io.Writer, user string, all bool, format, folder string) error {
+	return s.exportCSV(ctx, w, user, all, format, folder, false)
+}
+
+// ExportOwnerMigration includes private routes only for a single owner's explicit migration.
+// The ordinary, administrative and statistics exports cannot opt in.
+func (s *CSVService) ExportOwnerMigration(ctx context.Context, w io.Writer, user, folder string) error {
+	return s.exportCSV(ctx, w, user, false, "portable", folder, true)
+}
+
+func (s *CSVService) exportCSV(ctx context.Context, w io.Writer, user string, all bool, format, folder string, includeProtected bool) error {
 	var header []string
 	extra := []string{"Expires At", "Redirect Type", "iOS URL", "Android URL", "Locale Routing", "AB Variants", "Tags", "linkup_title_encoding"}
 	switch format {
@@ -104,6 +114,11 @@ func (s *CSVService) ExportContext(ctx context.Context, w io.Writer, user string
 				}
 			}
 			limit = strconv.Itoa(cap)
+		}
+		if pin && !includeProtected {
+			// Free text can also contain the private URL. Keep the row, its
+			// protection marker and limits, never substitute a usable target.
+			target, original, title, ios, android, locales, variants, tags = "", "", "", "", "", "", "", ""
 		}
 		encoding := "text"
 		if format != "stats" {

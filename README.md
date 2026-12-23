@@ -25,6 +25,9 @@ Vague promises are worthless, so here is the exact shape of it:
 - **Request headers** can identify a preview and select a language or device
   destination in memory. A redirect does not need a tracking cookie. The UI
   can remember language and theme preferences. Dashboard sign-in uses cookies.
+  HEAD, recognized previews and speculative requests do not spend a use.
+  Detection relies on request headers and cannot identify every automated
+  client. Test a one-use link through its preview or QR tab before sharing.
 - **Destination cleaning** removes known tracking parameters from the URL
   used for redirection. The submitted main URL is retained for link management.
   Treat the database, exports, configured webhook recipients and backups
@@ -82,7 +85,14 @@ promise above worthless, so there isn't one.
   review delivery attempts or pause a recipient.
 - **Local PNG and SVG codes** encode the short address. Opening
   [QR-Forge](https://github.com/Ulzuhan/qr-forge) carries that address into a
-  static design. Sending a library title requires a separate choice.
+  static design by default. The handoff includes the short address, language
+  and theme. Publishing the destination or PIN is unnecessary. The title goes
+  into the initial URL only when the owner selects it in the QR tab. Keep
+  sensitive text out of that field. The public preview never adds a title.
+  Edit the destination in LinkUp to keep the printed short link valid.
+  An optional dynamic QR adds a QR-Forge redirect before LinkUp. A scan and
+  a successful LinkUp click can describe the same visit. Neither counter
+  measures unique people.
 
 ## Transferring links
 
@@ -111,8 +121,15 @@ Use `/settings?tab=export` to select a folder or your whole library.
 
 - **Portable** includes default-host destinations, routing rules, tags,
   paused state, expiry and remaining click allowance. It omits PIN values,
-  favorite flags and click history. Add a fresh `pin` column for protected
-  rows or leave them excluded. Ended links stay excluded on import.
+  favorite flags and click history. Both the portable CSV and the original
+  export omit targets, routes, titles and tags for PIN-protected rows by
+  default. A signed-in owner can explicitly include them for a single
+  portable download of their own links. Anyone with that file can open
+  those destinations directly. Keep it private. Supply the missing
+  destination and a fresh `pin` column for protected rows or leave them
+  excluded. The protected export requires the current signed-in owner,
+  `scope=mine`, `format=portable` and a matching `X-LinkUp-Protected-Owner`
+  header. A URL or bearer token alone cannot opt in. Ended links stay excluded on import.
   Keep the final `linkup_title_encoding` column to preserve literal apostrophes,
   line endings and titles up to 1,024 bytes when moving links between instances.
 - **Statistics** includes aliases, counts, state and times. It omits titles,

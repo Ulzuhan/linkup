@@ -139,7 +139,7 @@ func TestTransferRoundTripAndPrivacy(t *testing.T) {
 	for _, format := range []string{"", "portable", "stats"} {
 		rec := get(t, h, "/api/links/export?scope=mine&format="+format)
 		text := rec.Body.String()
-		if rec.Code != 200 || strings.Contains(text, "fake-value") || strings.Contains(text, "not-mine") || !strings.Contains(text, "'-sale") || strings.Contains(text, ",=formula") {
+		if rec.Code != 200 || strings.Contains(text, "private.example") || strings.Contains(text, "fake-value") || strings.Contains(text, "not-mine") || !strings.Contains(text, "'-sale") || strings.Contains(text, ",=formula") {
 			t.Fatal("unsafe export")
 		}
 		rows, err := csv.NewReader(strings.NewReader(text)).ReadAll()
@@ -379,5 +379,56 @@ func TestTransferLegacyTitleAndInvalidEncoding(t *testing.T) {
 	text := postCSV(t, h, "/preview", data, map[string]string{"options": `{"columns":{"title":3}}`}, 200)
 	if err := json.Unmarshal([]byte(text), &r); err != nil || r.Ready != 1 || r.Rows[0].Title != "chosen" {
 		t.Fatal("the export marker followed a remapped column")
+	}
+}
+
+func TestProtectedRouteDownloadIsExplicitAndOwnerBound(t *testing.T) {
+	h, s, _, done := setupTestServer(t)
+	defer done()
+	l := models.CreateLinkRequest{
+		URL: "https://vault.example/base?utm_source=private", CustomSlug: "member-pass", PIN: "only-for-test", Title: "hidden-title", Tags: []string{"hidden-tags"},
+		LocaleRouting: map[string]string{"fr": "https://vault.example/lang"},
+		ABVariants:    []models.ABVariant{{Name: "X", TargetURL: "https://vault.example/a", Weight: 1}, {Name: "Y", TargetURL: "https://vault.example/b", Weight: 1}},
+	}
+	if _, _, err := s.Create(l, "dev-user-id"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Create(models.CreateLinkRequest{URL: "https://other.example", PIN: "other-fake", CustomSlug: "another-owner"}, "other"); err != nil {
+		t.Fatal(err)
+	}
+	download := func(query string, owners ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/links/export?"+query, nil)
+		for _, owner := range owners {
+			r.Header.Add("X-LinkUp-Protected-Owner", owner)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	name := "dev-user-id"
+	mine := "scope=mine&format=portable"
+	for _, q := range []string{"scope=mine", mine, mine + "&include=1", "scope=mine&format=stats"} {
+		rec := download(q)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "member-pass") || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("download %s: %d", q, rec.Code)
+		}
+		for _, secret := range []string{"vault.example", "hidden-title", "hidden-tags", "only-for-test", "another-owner", "other.example"} {
+			if strings.Contains(rec.Body.String(), secret) {
+				t.Fatal("leak in default download", q, secret)
+			}
+		}
+	}
+	for _, rec := range []*httptest.ResponseRecorder{download(mine, "other"), download(mine, name, name), download("format=portable", name), download("scope=mine", name), download("scope=mine&format=stats", name)} {
+		if rec.Code != 403 || strings.Contains(rec.Body.String(), "vault.example") {
+			t.Fatal("unsafe opt-in")
+		}
+	}
+	rec := download(mine, name)
+	data := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(data, "vault.example/base") || !strings.Contains(data, "vault.example/lang") || !strings.Contains(data, "vault.example/a") || !strings.Contains(data, "hidden-title") || !strings.Contains(data, "hidden-tags") || strings.Contains(data, "only-for-test") || strings.Contains(data, "other.example") || strings.Contains(data, "another-owner") {
+		t.Fatal("unexpected migration contents")
+	}
+	if strings.Contains(download(mine).Body.String(), "vault.example") {
+		t.Fatal("opt-in was persisted")
 	}
 }

@@ -474,7 +474,7 @@ function Content({ p }: { p: DrawerPanel }) {
     case "details":
       return <Details row={p.item} />;
     case "qr":
-      return <QRPanel row={p.item} />;
+      return <QRPanel key={p.item.id} row={p.item} />;
     case "manual":
       return (
         <>

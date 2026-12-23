@@ -364,6 +364,21 @@ func (e *csvEntry) parse(get func(string) string, host, folder string) string {
 	if get("domain") != "" {
 		return "domain"
 	}
+	e.pin = get("pin")
+	if len(e.pin) > 72 {
+		return "pinLength"
+	}
+	switch strings.ToLower(get("has_pin")) {
+	case "true", "1", "yes", "sí", "si", "oui", "ja":
+		if e.pin == "" {
+			return "pinMissing"
+		}
+	case "", "false", "0", "no", "non", "nein":
+	default:
+		return "pinMissing"
+	}
+	row.Protected = e.pin != ""
+	l.HasPIN = row.Protected
 	if get("target_url") == "" {
 		return "missing"
 	}
@@ -441,21 +456,6 @@ func (e *csvEntry) parse(get func(string) string, host, folder string) string {
 		row.Remaining = &limit
 		l.MaxClicks = &limit
 	}
-	e.pin = get("pin")
-	if len(e.pin) > 72 {
-		return "pinLength"
-	}
-	switch strings.ToLower(get("has_pin")) {
-	case "true", "1", "yes", "sí", "si", "oui", "ja":
-		if e.pin == "" {
-			return "pinMissing"
-		}
-	case "", "false", "0", "no", "non", "nein":
-	default:
-		return "pinMissing"
-	}
-	row.Protected = e.pin != ""
-	l.HasPIN = row.Protected
 	if tags := get("tags"); tags != "" && (len(tags) > 8192 || json.Unmarshal([]byte(tags), &l.Tags) != nil) {
 		return "tags"
 	}

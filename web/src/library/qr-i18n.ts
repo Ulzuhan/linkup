@@ -19,10 +19,10 @@ export const labels = {
     "Beim Scannen wird die PIN abgefragt.",
   ],
   private: [
-    "Solo se enviará la dirección corta. El QR se abrirá en modo estático.",
-    "Only the short URL will be shared. The QR editor opens in static mode.",
-    "Seule l’adresse courte sera partagée. L’éditeur s’ouvre en mode statique.",
-    "Nur der Kurzlink wird übergeben. Der QR-Editor öffnet sich im statischen Modus.",
+    "QR-Forge abrirá el enlace corto en modo estático con tu idioma y tema. El destino y el PIN quedan en LinkUp.",
+    "QR-Forge opens the short link in static mode with your language and theme. The destination and PIN stay in LinkUp.",
+    "QR-Forge ouvre le lien court en mode statique avec votre langue et votre thème. La destination et le code PIN restent dans LinkUp.",
+    "QR-Forge öffnet den Kurzlink im statischen Modus mit deiner Sprache und deinem Design. Ziel und PIN bleiben in LinkUp.",
   ],
   include: [
     "Incluir mi título en la URL de QR-Forge",
@@ -31,10 +31,10 @@ export const labels = {
     "Meinen Titel in die QR-Forge-URL aufnehmen",
   ],
   withTitle: [
-    "Se enviarán la dirección corta y el título. El destino y el PIN quedan fuera.",
-    "The short URL and title will be shared. The destination and PIN stay private.",
-    "L’adresse courte et le titre seront partagés. La destination et le code PIN restent privés.",
-    "Kurzlink und Titel werden übergeben. Ziel und PIN bleiben privat.",
+    "El título se añade a la URL junto al enlace corto, el idioma y el tema. Evita datos privados en el título.",
+    "The URL will include the title, short link, language and theme. Keep private details out of the title.",
+    "L’URL inclura le titre, le lien court, la langue et le thème. Évitez les informations privées dans le titre.",
+    "Die URL enthält Titel, Kurzlink, Sprache und Design. Verwende keine privaten Angaben im Titel.",
   ],
   error: [
     "No se pudo verificar el enlace. Inténtalo de nuevo.",

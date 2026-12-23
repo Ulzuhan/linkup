@@ -14,7 +14,7 @@ import * as settings from "../src/settings/i18n.ts";
 import * as connections from "../src/settings/connections-i18n.ts";
 import * as visitor from "../src/visitor/i18n.ts";
 import * as qr from "../src/library/qr-i18n.ts";
-import { forgeURL } from "../src/library/qr.ts";
+import { forgeURL, previewForgeURL } from "../src/library/qr.ts";
 
 test("all four languages cover review reasons, visitor states, keys, hooks and QR actions", () => {
   assert.deepEqual(languageCodes, ["es", "en", "fr", "de"]);
@@ -116,6 +116,11 @@ test("QR-Forge receives the short URL with a separate opt-in for a private title
   const base = "https://qr.example/app/";
   const short = "https://go.example/a-1";
   const handoff = new URL(forgeURL(base, short));
+  const styled = new URL(forgeURL(base, short, undefined, { lang: "fr", theme: "dark", extra: "no" }));
+  assert.deepEqual(Object.fromEntries(styled.searchParams), {
+    url: short, from: "linkup", lang: "fr", kc_theme: "dark",
+  });
+  assert.equal(forgeURL(base, short, undefined, { lang: "x", theme: "bad" }), handoff.href);
   assert.equal(handoff.pathname, "/app/new");
   assert.deepEqual(Object.fromEntries(handoff.searchParams), { url: short, from: "linkup" });
   const title = "Örbit & l’été 🧭";
@@ -126,4 +131,14 @@ test("QR-Forge receives the short URL with a separate opt-in for a private title
     Array.from(new URL(forgeURL(base, short, "🧭".repeat(102))).searchParams.get("title")).length,
     100,
   );
+});
+
+test("public previews keep the short URL, language and theme without adding a title", () => {
+  const href = "https://qr.test/new?url=https%3A%2F%2Flink.test%2Falias&from=linkup";
+  const ui = { lang: "de", theme: "system" };
+  assert.deepEqual(Object.fromEntries(new URL(previewForgeURL(href, ui)).searchParams), {
+    url: "https://link.test/alias", from: "linkup", lang: "de", kc_theme: "system",
+  });
+  assert.equal(previewForgeURL("", ui), undefined);
+  assert.equal(previewForgeURL("file:///tmp", ui), undefined);
 });

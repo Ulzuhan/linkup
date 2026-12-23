@@ -98,6 +98,7 @@
 
   <main id="main" class="pb-safe" data-screen="{{.Screen}}"
     data-domain="{{.DefaultDomain}}" data-enroll="{{.EnrollURL}}" data-forge="{{.QRForgeURL}}"
+    {{if eq .Screen "settings"}}data-export-owner="{{.User.UserID}}"{{end}}
     {{if .AccountSessionURL}}data-session-url="{{.AccountSessionURL}}"{{end}}
     {{if .Slug}}data-slug="{{.Slug}}"{{end}}
     {{if eq .Screen "pin"}}data-error="{{.Error}}" data-retry="{{.Retry}}"{{end}}

@@ -14,12 +14,20 @@ import (
 
 // A preview is a hint, never proof of a person's identity. Treat an
 // unmarked GET normally. Do not keep the headers or send them to the target.
+// Match QR-Forge's product and purpose tokens. A recognised unfurl must
+// leave the last admission available even after following a printed /r/ URL.
+func previewSeparator(c rune) bool {
+	switch c {
+	case ' ', '\t', ',', ';', '(', ')':
+		return true
+	}
+	return false
+}
+
 func isSpeculative(r *http.Request) bool {
 	for _, name := range []string{"Sec-Purpose", "Purpose", "X-Purpose", "X-Moz"} {
 		for _, value := range r.Header.Values(name) {
-			for _, token := range strings.FieldsFunc(value, func(c rune) bool {
-				return c == ',' || c == ';' || c == ' ' || c == '\t'
-			}) {
+			for token := range strings.FieldsFuncSeq(value, previewSeparator) {
 				switch strings.ToLower(token) {
 				case "prefetch", "prerender", "preview":
 					return true
@@ -36,14 +44,14 @@ func isLinkPreview(r *http.Request) bool {
 	if ua == "whatsapp" || strings.HasPrefix(ua, "whatsapp/") {
 		return r.Header.Get("Sec-Fetch-User") != "?1"
 	}
-	for _, token := range strings.FieldsFunc(ua, func(c rune) bool {
-		return c == ' ' || c == '(' || c == ')' || c == ';' || c == '\t'
-	}) {
+	for token := range strings.FieldsFuncSeq(ua, previewSeparator) {
 		product, _, _ := strings.Cut(token, "/")
 		switch product {
 		case "slackbot", "slackbot-linkexpanding", "slack-imgproxy", "telegrambot", "discordbot", "twitterbot",
 			"facebookexternalhit", "facebot", "linkedinbot", "skypeuripreview", "microsoftpreview",
-			"teamsbot", "applebot", "meta-externalagent", "meta-externalfetcher":
+			"teamsbot", "applebot", "meta-externalagent", "meta-externalfetcher",
+			"googlebot", "googlebot-image", "google-inspectiontool", "bingbot", "bingpreview",
+			"pinterestbot", "redditbot", "snapchaturlpreview", "signalbot":
 			return true
 		}
 	}

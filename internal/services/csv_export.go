@@ -43,7 +43,7 @@ func csvTime(n int64) string {
 // Older API clients still see the original first eleven columns.
 func (s *CSVService) ExportContext(ctx context.Context, w io.Writer, user string, all bool, format, folder string) error {
 	var header []string
-	extra := []string{"Expires At", "Redirect Type", "iOS URL", "Android URL", "Locale Routing", "AB Variants", "Tags"}
+	extra := []string{"Expires At", "Redirect Type", "iOS URL", "Android URL", "Locale Routing", "AB Variants", "Tags", "linkup_title_encoding"}
 	switch format {
 	case "stats":
 		header = []string{"Slug", "Status", "Clicks", "Max Clicks", "Created At", "Last Clicked At", "Expires At"}
@@ -105,6 +105,21 @@ func (s *CSVService) ExportContext(ctx context.Context, w io.Writer, user string
 			}
 			limit = strconv.Itoa(cap)
 		}
+		encoding := "text"
+		if format != "stats" {
+			switch {
+			case strings.Contains(title, "\r"):
+				// CSV readers normalize CRLF, even inside a quoted field.
+				data, err := json.Marshal(title)
+				if err != nil {
+					return err
+				}
+				title, encoding = string(data), "json"
+			case csvFormula(title):
+				// csvSafe below adds one apostrophe. A literal one is data.
+				encoding = "apostrophe"
+			}
+		}
 		var row []string
 		switch format {
 		case "stats":
@@ -132,7 +147,7 @@ func (s *CSVService) ExportContext(ctx context.Context, w io.Writer, user string
 					*v = ""
 				}
 			}
-			row = append(row, csvTime(expires), strconv.Itoa(redirect), ios, android, locales, variants, tags)
+			row = append(row, csvTime(expires), strconv.Itoa(redirect), ios, android, locales, variants, tags, encoding)
 		}
 		for i, v := range row {
 			row[i] = csvSafe(v)

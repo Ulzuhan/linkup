@@ -432,7 +432,7 @@ func (s *CSVService) insertCSV(ctx context.Context, user string, opts CSVOptions
 		if link.Slug == "" {
 			link.Slug = generateRandomSlug(8)
 		}
-		if link.Title == "" {
+		if link.Title == "" && !e.keepEmptyTitle {
 			link.Title = link.Slug
 		}
 		link.CreatedAt, link.UpdatedAt = made, made

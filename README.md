@@ -113,6 +113,8 @@ Use `/settings?tab=export` to select a folder or your whole library.
   paused state, expiry and remaining click allowance. It omits PIN values,
   favorite flags and click history. Add a fresh `pin` column for protected
   rows or leave them excluded. Ended links stay excluded on import.
+  Keep the final `linkup_title_encoding` column to preserve literal apostrophes,
+  line endings and titles up to 1,024 bytes when moving links between instances.
 - **Statistics** includes aliases, counts, state and times. It omits titles,
   original addresses and destinations. Treat even a short alias as private
   if possession of the link grants access.

@@ -5,6 +5,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve literal apostrophes, cleared titles, carriage returns and
+  full-length titles in CSV transfers. A new final column records how
+  each title was exported. Files without it keep the old import rules.
+
 ## [0.13.2] - 2026-12-21
 
 ### Changed

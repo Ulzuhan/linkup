@@ -262,3 +262,122 @@ func TestTabularTransferPreservesEmptyCells(t *testing.T) {
 	}
 	postCSV(t, h, "/preview", "url,title\nhttps://site.example/guide,"+strings.Repeat(",", 100000), nil, 400)
 }
+
+func TestTransferTitlesRoundTrip(t *testing.T) {
+	h, s, _, done := setupTestServer(t)
+	defer done()
+	titles := []string{
+		"- Ruta de invierno", "'- Ruta de invierno", "''- Nota",
+		strings.Repeat("a", 1024), "-" + strings.Repeat("a", 1023),
+		"'" + "-" + strings.Repeat("é", 511), "＝" + strings.Repeat("界", 340) + "!",
+		"¡viaje, \"café\"!", "'=1", "=1", "línea uno\nlínea dos",
+		"línea uno\r\nlínea \"dos\"", "delimitador\rinterior", "\ufeff＋1",
+		"", "+viaje", "@grupo", "＠prueba", "－cuenta", "a\r" + strings.Repeat("&", 1022),
+	}
+	want := make(map[string]string)
+	for i, title := range titles {
+		slug := fmt.Sprintf("ruta%d", i)
+		req := models.CreateLinkRequest{URL: "https://example.test/" + slug, CustomSlug: slug, Title: title}
+		created, _, err := s.Create(req, "dev-user-id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if title == "" {
+			// Creation defaults to the slug. An edit can clear that title.
+			if _, err := s.Update(created.ID, models.UpdateLinkRequest{Title: &title}, "dev-user-id", false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want[slug] = title
+	}
+	for _, format := range []string{"portable", ""} {
+		t.Run("format="+format, func(t *testing.T) {
+			file := get(t, h, "/api/links/export?scope=mine&format="+format)
+			if file.Code != 200 {
+				t.Fatal(file.Code)
+			}
+			data := file.Body.String()
+			rows, err := csv.NewReader(strings.NewReader(data)).ReadAll()
+			if err != nil || len(rows) != len(titles)+1 || rows[0][len(rows[0])-1] != "linkup_title_encoding" {
+				t.Fatal("missing title encoding")
+			}
+			column := 2
+			if format == "" {
+				column = 5
+			}
+			for _, row := range rows[1:] {
+				if strings.HasPrefix(row[column], "-") || strings.HasPrefix(row[column], "=") {
+					t.Fatal("spreadsheet protection missing")
+				}
+			}
+			h2, s2, _, done2 := setupTestServer(t)
+			defer done2()
+			var review services.CSVReview
+			if err := json.Unmarshal([]byte(postCSV(t, h2, "/preview", data, nil, 200)), &review); err != nil || review.Ready != len(titles) || len(review.Rows) != len(titles) {
+				t.Fatalf("review %v, %d/%d ready", err, review.Ready, len(titles))
+			}
+			for _, row := range review.Rows {
+				if row.Title != want[row.Slug] {
+					t.Errorf("preview changed title of %s", row.Slug)
+				}
+			}
+			postCSV(t, h2, "/confirm", data, map[string]string{"token": review.Token}, 200)
+			for slug, title := range want {
+				after, err := s2.GetBySlugExact("", slug)
+				if err != nil || after == nil || after.Title != title {
+					t.Errorf("import changed title of %s (%d bytes), %v", slug, len(title), err)
+				}
+			}
+		})
+	}
+}
+
+func TestTransferUnmarkedBlankTitleUsesSlug(t *testing.T) {
+	h, s, _, done := setupTestServer(t)
+	defer done()
+	for i, fields := range []struct{ header, row string }{
+		{",title", ","},
+		{",title,linkup_title_encoding", ",,"},
+		{",linkup_title_encoding", ",text"},
+	} {
+		slug := fmt.Sprintf("blank%d", i)
+		data := "url,slug" + fields.header + "\nhttps://example.test/" + slug + "," + slug + fields.row
+		var review services.CSVReview
+		if err := json.Unmarshal([]byte(postCSV(t, h, "/preview", data, nil, 200)), &review); err != nil || review.Ready != 1 {
+			t.Fatalf("preview %d, %v", i, err)
+		}
+		postCSV(t, h, "/confirm", data, map[string]string{"token": review.Token}, 200)
+		got, err := s.GetBySlugExact("", slug)
+		if err != nil || got == nil || got.Title != slug {
+			t.Errorf("legacy or missing title %d, %v", i, err)
+		}
+	}
+}
+
+func TestTransferLegacyTitleAndInvalidEncoding(t *testing.T) {
+	h, _, _, done := setupTestServer(t)
+	defer done()
+	for _, tc := range []struct{ input, title, reason string }{
+		{"title\nhttps://example.test/a,'-" + strings.Repeat("a", 1023), "-" + strings.Repeat("a", 1023), ""},
+		{"title\nhttps://example.test/a,'normal", "'normal", ""},
+		{"title,linkup_title_encoding\nhttps://example.test/a,'-nota,text", "'-nota", ""},
+		{"title,linkup_title_encoding\nhttps://example.test/a,'-nota,apostrophe", "-nota", ""},
+		{"title,linkup_title_encoding\nhttps://example.test/a,'-" + strings.Repeat("a", 1024) + ",apostrophe", "", "title"},
+		{"title,linkup_title_encoding\nhttps://example.test/a,nada,apostrophe", "", "title"},
+		{"title,linkup_title_encoding\nhttps://example.test/a,nada,json", "", "title"},
+		{"title,linkup_title_encoding\nhttps://example.test/a,\"\"\"a\\u0000b\"\"\",json", "", "title"},
+		{"title,linkup_title_encoding\nhttps://example.test/a,nada,unknown", "", "title"},
+	} {
+		var r services.CSVReview
+		text := postCSV(t, h, "/preview", "url,"+tc.input, nil, 200)
+		if err := json.Unmarshal([]byte(text), &r); err != nil || len(r.Rows) != 1 || r.Rows[0].Title != tc.title || r.Rows[0].Reason != tc.reason {
+			t.Fatalf("unexpected review %.160s", text)
+		}
+	}
+	var r services.CSVReview
+	data := "url,title,linkup_title_encoding,alternate\nhttps://example.test/a,'-test,apostrophe,chosen"
+	text := postCSV(t, h, "/preview", data, map[string]string{"options": `{"columns":{"title":3}}`}, 200)
+	if err := json.Unmarshal([]byte(text), &r); err != nil || r.Ready != 1 || r.Rows[0].Title != "chosen" {
+		t.Fatal("the export marker followed a remapped column")
+	}
+}

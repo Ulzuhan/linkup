@@ -5,6 +5,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ### Changed
 
 - Keep protected rows in CSV exports and omit their destinations, route rules, titles and tags by default. Owners can include these fields for one migration download. Imports still require a new PIN.

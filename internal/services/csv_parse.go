@@ -76,9 +76,10 @@ type CSVRow struct {
 // Only a CSVRow can leave the service. In particular, don't serialize the
 // uploaded PIN or the text of a rejected URL in a review or an error report.
 type csvEntry struct {
-	row  CSVRow
-	link models.Link
-	pin  string
+	row            CSVRow
+	link           models.Link
+	pin            string
+	keepEmptyTitle bool // An explicit title in a new export can be intentionally blank.
 }
 
 type csvDraft struct {
@@ -97,7 +98,7 @@ var csvNames = map[string][]string{
 	"status":     {"state", "estado", "statut", "etat"},
 	"clicks":     {"click_count", "clics", "klicks"},
 	"domain":     {}, "redirect_type": {}, "ios_url": {}, "android_url": {},
-	"locale_routing": {}, "ab_variants": {}, "tags": {},
+	"locale_routing": {}, "ab_variants": {}, "tags": {}, "linkup_title_encoding": {},
 }
 
 func csvName(name string) string {
@@ -166,11 +167,18 @@ func columnsFor(headers []string, overrides map[string]int) (map[string]int, err
 		if idx, found := columns[field]; found && (field == "pin" || field == "max_clicks" || field == "expires_at") && i != idx {
 			return nil, ErrCSVMapping
 		}
+		if original, found := columns["title"]; field == "title" && (!found || original != i) {
+			// An explicitly remapped title comes from a different cell.
+			delete(columns, "linkup_title_encoding")
+		}
 		if i < 0 {
 			delete(columns, field)
 		} else {
 			columns[field] = i
 		}
+	}
+	if _, ok := columns["title"]; !ok {
+		delete(columns, "linkup_title_encoding")
 	}
 	used := map[int]bool{}
 	for k, i := range columns {
@@ -322,6 +330,35 @@ func csvTarget(raw, host string) (string, int, bool) {
 	return clean, len(removed), true
 }
 
+func csvTitle(value, encoding string) (string, bool) {
+	switch encoding {
+	case "text":
+		// Preserve literal apostrophes, including ones before operators.
+	case "apostrophe":
+		if !strings.HasPrefix(value, "'") || !csvFormula(value[1:]) {
+			return "", false
+		}
+		value = value[1:]
+	case "json":
+		// Each original byte can expand to at most six characters.
+		if len(value) > 6*1024+2 || !strings.HasPrefix(value, `"`) || json.Unmarshal([]byte(value), &value) != nil {
+			return "", false
+		}
+		value = strings.TrimSpace(value)
+	case "":
+		// Legacy files have no flag and used one prefix for formulas.
+		if strings.HasPrefix(value, "'") && csvFormula(value[1:]) {
+			value = value[1:]
+		}
+	default:
+		return "", false
+	}
+	if len(value) > 1024 || strings.IndexByte(value, 0) >= 0 {
+		return "", false
+	}
+	return value, true
+}
+
 func (e *csvEntry) parse(get func(string) string, host, folder string) string {
 	row, l := &e.row, &e.link
 	if get("domain") != "" {
@@ -340,14 +377,12 @@ func (e *csvEntry) parse(get func(string) string, host, folder string) string {
 	if folder != "" {
 		l.FolderID = &folder
 	}
-	row.Title = get("title")
-	if len(row.Title) > 1024 {
-		row.Title = ""
+	encoding := get("linkup_title_encoding")
+	row.Title, ok = csvTitle(get("title"), encoding)
+	if !ok {
 		return "title"
 	}
-	if strings.HasPrefix(row.Title, "'") && csvFormula(row.Title[1:]) {
-		row.Title = row.Title[1:]
-	}
+	e.keepEmptyTitle = encoding == "text" && row.Title == ""
 	l.Title = row.Title
 	l.IsActive = true
 	switch strings.ToLower(get("status")) {

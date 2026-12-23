@@ -73,6 +73,24 @@ values are escaped. Treat aliases, titles and query values as confidential.
 Without a format the legacy API retains original URLs and its administrative
 scope. Specify `scope=mine` to restrict that API to the caller.
 
+### Reversible titles
+
+The portable and legacy exports append `linkup_title_encoding` after the
+existing fields. `text` preserves a literal leading apostrophe and a title
+cleared by the owner. Without a mapped title or an encoding marker, an
+empty title still defaults to the slug. `apostrophe` tells the reader to
+remove one protection prefix from a spreadsheet-sensitive title. Protection
+applies to every exported cell. A title containing a carriage return uses
+`json` and a JSON string so CSV line-ending normalization preserves its bytes.
+The importer checks the 1,024-byte limit after decoding. An unknown encoding
+or malformed protected title produces a row error in preview.
+
+An absent or empty marker preserves the historical interpretation. For
+old exports an apostrophe preceding an operator is ambiguous. The importer
+treats it as protection, as before. Re-export from the updated source or
+mark a known literal title as `text` before importing. An explicit mapping
+to another title column ignores the original marker.
+
 ## Visitor and QR boundaries
 
 A protected preview goes to the PIN screen. A budgeted target and legacy

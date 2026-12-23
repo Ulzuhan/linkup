@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { type Lang } from "../i18n";
 import { api, failure, type Folder } from "../model";
-import { ErrorNote, useText } from "../ui";
+import { cfg, ErrorNote, useText } from "../ui";
 import { words, type Key } from "./i18n";
 import { Mapping, ReviewTable } from "./Review";
 import {
@@ -110,7 +110,14 @@ function Export({ lang, folder, picker, choose }: BodyProps) {
   const t = words(lang),
     c = useText();
   const [format, pick] = useState<"portable" | "stats">("portable");
-  const [message, say] = useState<"downloaded" | "emptyFile" | "exportFail">();
+  const [include, share] = useState(false);
+  useEffect(() => {
+    const clear = () => share(false);
+    clear();
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, [folder]);
+  const [message, say] = useState<"privateDownloaded" | "downloaded" | "emptyFile" | "exportFail">();
   const [busy, wait] = useState(false);
   async function save() {
     if (busy) return;
@@ -118,7 +125,10 @@ function Export({ lang, folder, picker, choose }: BodyProps) {
     say(undefined);
     try {
       const query = new URLSearchParams({ scope: "mine", format, folder });
+      const owner = format === "portable" && include ? cfg.exportOwner : undefined;
+      share(false);
       const res = await fetch("/api/links/export?" + query, {
+        headers: owner ? { "X-LinkUp-Protected-Owner": owner } : {},
         cache: "no-store",
         redirect: "error",
       });
@@ -130,7 +140,7 @@ function Export({ lang, folder, picker, choose }: BodyProps) {
         return;
       }
       download(csv, "linkup-" + format + "-" + new Date().toISOString().slice(0, 10) + ".csv");
-      say("downloaded");
+      say(owner ? "privateDownloaded" : "downloaded");
     } catch {
       say("exportFail");
     } finally {
@@ -150,6 +160,7 @@ function Export({ lang, folder, picker, choose }: BodyProps) {
               disabled={busy}
               aria-pressed={format === f}
               onClick={() => {
+                share(false);
                 pick(f);
                 say(undefined);
               }}
@@ -167,13 +178,29 @@ function Export({ lang, folder, picker, choose }: BodyProps) {
         })}
       </div>
       {picker((f) => {
+        share(false);
         choose(f);
         say(undefined);
       }, busy)}
-      <div className="st-callout">
+      {format === "portable" && cfg.exportOwner && (
+        <label className="st-check">
+          <input
+            type="checkbox"
+            checked={include}
+            disabled={busy}
+            autoComplete="off"
+            onChange={(e) => {
+              share(e.target.checked);
+              say(undefined);
+            }}
+          />
+          {t.protectedRoutes}
+        </label>
+      )}
+      <div className="st-callout" role="status">
         {format === "portable" ? <LockKeyhole size={18} /> : <ChartNoAxesCombined size={18} />}
         <span>
-          {format === "portable" ? t.protect : t.statsNote}
+          {format === "stats" ? t.statsNote : include ? t.protectWarning : t.protect}
           {format === "stats" && (
             <a
               className="st-link"

@@ -20,7 +20,8 @@ import {
   Unlink,
 } from "lucide-react";
 import { cfg, main, Locale, Copy, useText } from "../ui";
-import { useShell } from "../shell";
+import { useNavigationMode, useShell } from "../shell";
+import { previewForgeURL } from "../library/qr";
 import { words } from "./i18n";
 
 const marks = {
@@ -289,7 +290,9 @@ function PIN({ t, lang }: { t: Words; lang: string }) {
   );
 }
 
-function Preview({ t }: { t: Words }) {
+function Preview({ t, lang }: { t: Words; lang: string }) {
+  const theme = useNavigationMode();
+  const forge = cfg.qr && previewForgeURL(cfg.qr, { lang, theme });
   const c = useText(),
     limited = cfg.hostOnly === "true";
   const target = cfg.destination || "";
@@ -334,8 +337,8 @@ function Preview({ t }: { t: Words }) {
         {c.go}
         <ArrowUpRight size={18} />
       </a>
-      {cfg.qr && (
-        <a className="visit-link" href={cfg.qr} rel="noreferrer" target="_blank" title={t.qrHint}>
+      {forge && (
+        <a className="visit-link" href={forge} rel="noreferrer" target="_blank" title={t.qrHint}>
           <QrCode size={16} />
           {c.design}
         </a>
@@ -393,7 +396,7 @@ function App() {
             {kind === "pin" ? (
               <PIN lang={lang} t={t} />
             ) : kind === "preview" ? (
-              <Preview t={t} />
+              <Preview t={t} lang={lang} />
             ) : retry ? (
               <a href={"/preview/" + encodeURIComponent(alias!)} className="visit-action">
                 <RefreshCw size={16} />

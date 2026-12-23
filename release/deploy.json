@@ -1,1 +1,1 @@
-{"deploy":"manual","reason":"Review CSV transfers, webhook privacy and in-memory delivery limits, and verify same-database return to v0.12.0 with daily counters and revocations intact."}
+{"deploy":"manual","reason":"Rehearse rollback to v0.13.3 with one SQLite writer. Verify protected CSV exports, printed aliases, click histories and preview handling before activation."}

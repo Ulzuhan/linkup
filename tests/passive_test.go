@@ -42,6 +42,17 @@ func TestPassiveRequestsLeaveLastClickForVisitor(t *testing.T) {
 		{"User-Agent", "Mozilla/5.0 (compatible; Discordbot/2.0)", 200},
 		{"User-Agent", "LinkedInBot/1.0", 200},
 		{"User-Agent", "SkypeUriPreview/0.5", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Googlebot/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Googlebot-Image/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Google-InspectionTool/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Bingbot/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; BingPreview/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Pinterestbot/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Redditbot/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; SnapchatURLPreview/1.0)", 200},
+		{"User-Agent", "Mozilla/5.0 (compatible; Signalbot/1.0)", 200},
+		{"User-Agent", "Client/1.0,Redditbot/2.0", 200},
+		{"Sec-Purpose", "other (PREVIEW)", 204},
 	} {
 		for _, path := range []string{"/last-ticket?direct=true", "/preview/last-ticket", "/pin/last-ticket"} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -113,7 +124,7 @@ func TestPreviewSignalsAreNarrowAndLocalised(t *testing.T) {
 			t.Errorf("missing card locale %s", lang)
 		}
 	}
-	for _, ua := range []string{"", "Mozilla/5.0 (iPhone) WhatsApp/2.24", "WhatsApp/2.24", "ExampleRobotics/1.0", "NotTwitterbot/1.0"} {
+	for _, ua := range []string{"", "Mozilla/5.0 (iPhone) WhatsApp/2.24", "WhatsApp/2.24", "ExampleRobotics/1.0", "NotTwitterbot/1.0", "NotGooglebot/2.1", "Pinterest/1.0"} {
 		req := httptest.NewRequest("GET", "/article", nil)
 		req.Header.Set("User-Agent", ua)
 		if ua == "WhatsApp/2.24" {

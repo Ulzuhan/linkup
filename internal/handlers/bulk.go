@@ -148,6 +148,14 @@ func (h *BulkHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 		csvError(w, services.ErrCSVFormat)
 		return
 	}
+	// An opt-in is bound to the owner rendered in this tab and to one
+	// request. A link, a bookmark or a newly signed-in user cannot enable it.
+	owners := r.Header.Values("X-LinkUp-Protected-Owner")
+	if len(owners) > 0 && (len(owners) != 1 || owners[0] == "" || owners[0] != session.UserID || format != "portable" || q.Get("scope") != "mine" || r.Header.Get("Authorization") != "") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	name := format
 	if name == "" {
 		name = "export"
@@ -155,7 +163,13 @@ func (h *BulkHandler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="linkup-%s-%s.csv"`, name, time.Now().UTC().Format("20060102-150405")))
-	if err := h.csvService.ExportContext(r.Context(), w, session.UserID, session.IsAdmin && q.Get("scope") != "mine", format, q.Get("folder")); err != nil {
+	var err error
+	if len(owners) == 1 {
+		err = h.csvService.ExportOwnerMigration(r.Context(), w, session.UserID, q.Get("folder"))
+	} else {
+		err = h.csvService.ExportContext(r.Context(), w, session.UserID, session.IsAdmin && q.Get("scope") != "mine", format, q.Get("folder"))
+	}
+	if err != nil {
 		// Never append an error string as a data row or serve a truncated
 		// export as a successful download.
 		panic(http.ErrAbortHandler)

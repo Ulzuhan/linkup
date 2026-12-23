@@ -15,6 +15,7 @@ import { Status } from "./components";
 import { useI18n, type Link, type State } from "./model";
 import { words } from "./qr-i18n";
 import { forgeURL } from "./qr";
+import { useNavigationMode } from "../shell";
 type QRInfo = { short_url: string; state: State; has_pin: boolean; expires_at?: number };
 export function QRPanel({ row }: { row: Link }) {
   const { lang, t } = useI18n(),
@@ -25,6 +26,12 @@ export function QRPanel({ row }: { row: Link }) {
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const [title, include] = useState(false);
+  const theme = useNavigationMode();
+  useEffect(() => {
+    const clear = () => include(false);
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, []);
   const [copy, show] = useState<"ok" | "manual">();
   useEffect(() => {
     const controller = new AbortController();
@@ -150,7 +157,7 @@ export function QRPanel({ row }: { row: Link }) {
       {cfg.forge && (
         <div className="qr-forge">
           <a
-            href={forgeURL(cfg.forge, url, title ? row.title : undefined)}
+            href={forgeURL(cfg.forge, url, title ? row.title : undefined, { lang, theme })}
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
@@ -164,7 +171,7 @@ export function QRPanel({ row }: { row: Link }) {
           <p>{title ? q.withTitle : q.private}</p>
           {row.title && row.title !== row.slug && (
             <label>
-              <input type="checkbox" checked={title} onChange={(e) => include(e.target.checked)} />
+              <input type="checkbox" autoComplete="off" checked={title} onChange={(e) => include(e.target.checked)} />
               {q.include}
             </label>
           )}

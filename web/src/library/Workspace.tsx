@@ -207,7 +207,10 @@ export function Workspace() {
     if (entry.get("compose") === "1") open({ kind: "form", simulate });
     else if (edit) {
       const matches = view.items.filter((row) => row.slug === edit);
-      if (matches.length === 1) open({ kind: "form", item: matches[0], simulate });
+      if (matches.length === 1) {
+        if (entry.get("tab") === "qr") open({ kind: "qr", item: matches[0] });
+        else open({ kind: "form", item: matches[0], simulate });
+      }
     }
   }, [view, open, entry]);
   const clear = useCallback(() => {

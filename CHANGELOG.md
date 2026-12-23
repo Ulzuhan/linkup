@@ -5,6 +5,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Keep protected rows in CSV exports and omit their destinations, route rules, titles and tags by default. Owners can include these fields for one migration download. Imports still require a new PIN.
+- Open QR-Forge with the short URL, language and appearance. The library title is optional.
+
+### Fixed
+
+- Recognize additional automatic previews and speculative fetches so they do not spend a remaining click.
+- Recover from a failed QR preview and refresh the displayed link state at expiry.
+
 ## [0.13.3] - 2026-12-23
 
 ### Fixed

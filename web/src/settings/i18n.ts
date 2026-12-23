@@ -96,11 +96,23 @@ export const labels = {
     "Alias, état, clics totaux, plafond et dates. Les destinations et les titres sont exclus.",
     "Alias, Status, Klicks insgesamt, Limit und Datumsangaben. Zieladressen und Titel bleiben privat.",
   ],
+  protectedRoutes: [
+    "Incluir los destinos de enlaces con PIN solo en esta descarga",
+    "Include PIN-protected destinations in this download only",
+    "Inclure les destinations protégées par code PIN pour ce téléchargement uniquement",
+    "PIN-geschützte Ziele nur in diesen Download aufnehmen",
+  ],
   protect: [
-    "El CSV contiene destinos. Guárdalo en un lugar seguro. Los PIN nunca se exportan. Los enlaces protegidos requieren un PIN nuevo al importarlos.",
-    "This CSV contains destinations. Store it securely. PINs are never exported. Protected links require a new PIN on import.",
-    "Ce CSV contient les destinations. Conservez-le en lieu sûr. Les codes PIN ne sont jamais exportés. Les liens protégés exigent un nouveau code à l’importation.",
-    "Diese CSV enthält Zieladressen. Bewahre sie sicher auf. PINs werden nie exportiert. Geschützte Links benötigen beim Import eine neue PIN.",
+    "En los enlaces con PIN se omiten el destino, las rutas, el título y las etiquetas. Para importarlos tendrás que indicar el destino y un PIN nuevo.",
+    "For links with a PIN, the destination, routes, title and tags are omitted. Supply a destination and a new PIN to import them.",
+    "Pour les liens protégés, la destination, les règles, le titre et les étiquettes sont masqués. Indiquez une destination et un nouveau code PIN à l’importation.",
+    "Bei geschützten Links fehlen Ziel, Weiterleitungsregeln, Titel und Tags. Gib beim Import ein Ziel und eine neue PIN an.",
+  ],
+  protectWarning: [
+    "Quien tenga el CSV podrá abrir los destinos privados sin pasar por LinkUp. Guarda el archivo en un lugar seguro. El PIN queda fuera. Asigna uno nuevo al importar.",
+    "Anyone with this CSV can open private destinations directly. Store it securely. PINs are excluded. Set a new PIN on import.",
+    "Toute personne ayant le CSV pourra ouvrir les destinations privées directement. Gardez ce fichier en lieu sûr. Les codes PIN sont exclus. Définissez-en de nouveaux à l’importation.",
+    "Wer diese CSV hat, kann private Ziele direkt öffnen. Bewahre die Datei sicher auf. PINs werden ausgelassen. Vergib beim Import neue PINs.",
   ],
   statsNote: [
     "El recuento es acumulado y las fechas están en UTC. Para elegir un periodo o comparar variantes, abre Estadísticas.",
@@ -127,6 +139,12 @@ export const labels = {
     "There are no links to export in this folder.",
     "Ce dossier ne contient aucun lien à exporter.",
     "Dieser Ordner enthält keine Links zum Exportieren.",
+  ],
+  privateDownloaded: [
+    "CSV con destinos privados descargado. Guárdalo en un lugar seguro.",
+    "CSV with private destinations downloaded. Store it securely.",
+    "CSV avec destinations privées téléchargé. Gardez-le en lieu sûr.",
+    "CSV mit privaten Zielen heruntergeladen. Bewahre sie sicher auf.",
   ],
   downloaded: [
     "Descarga iniciada",

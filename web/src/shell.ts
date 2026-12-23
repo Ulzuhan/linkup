@@ -22,3 +22,23 @@ export function useShell() {
   }, [t]);
   return { lang, t };
 }
+
+function navigationMode() {
+  return (
+    document.querySelector<HTMLElement>(".kn [data-kn-mode][aria-pressed=true]")?.dataset.knMode ||
+    document.documentElement.dataset.theme
+  );
+}
+function subscribeMode(sync: () => void) {
+  document.addEventListener("kc:appearance", sync);
+  window.addEventListener("pageshow", sync);
+  window.addEventListener("storage", sync);
+  return () => {
+    document.removeEventListener("kc:appearance", sync);
+    window.removeEventListener("pageshow", sync);
+    window.removeEventListener("storage", sync);
+  };
+}
+export function useNavigationMode() {
+  return useSyncExternalStore(subscribeMode, navigationMode);
+}

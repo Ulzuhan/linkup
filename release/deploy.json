@@ -1,1 +1,1 @@
-{"deploy":"manual","reason":"Rehearse rollback to v0.13.3 with one SQLite writer. Verify protected CSV exports, printed aliases, click histories and preview handling before activation."}
+{"deploy": "manual", "reason": "Verify image return with a single SQLite writer and check aliases, click counts and the application menu after activation."}

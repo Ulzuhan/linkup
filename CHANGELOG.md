@@ -5,6 +5,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-27
+
+### Changed
+
+- Share the keyboard-accessible application menu and preserve display preferences without changing short links, protected destinations or editor state.
+
 ## [0.14.0] - 2026-12-23
 
 ### Changed

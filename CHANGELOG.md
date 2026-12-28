@@ -5,6 +5,17 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-28
+
+### Added
+
+- Keep signed webhook attempts across restarts, with a stable delivery ID, a 24-hour deadline and up to three attempts. Settings shows the next attempt, outcome and any queue overflow in all four languages.
+
+### Fixed
+
+- Cancel earlier deliveries when a webhook is paused, reconfigured, rotated or removed. Reactivation accepts new events only.
+- Prevent repeated expiry notifications across overlapping scans and keep the selected review theme on direct Webhooks settings links.
+
 ## [0.14.1] - 2026-12-27
 
 ### Changed

@@ -140,7 +140,7 @@ func (db *DB) Migrate() error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, query := range queries {
+	for _, query := range append(queries, webhookStorage...) {
 		if _, err := tx.Exec(query); err != nil {
 			return fmt.Errorf("migration query failed (%s): %w", query, err)
 		}

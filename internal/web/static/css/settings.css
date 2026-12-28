@@ -1195,6 +1195,97 @@ html[data-theme="light"] .st {
 .st .st-delivery > svg {
   color: var(--text-3);
 }
+/* Only show attempt metadata. Full addresses stay under the existing reveal control. */
+.st .hook-result {
+  --tone: var(--lu-accent);
+  margin-left: 59px;
+  font-size: var(--minor);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text-2);
+  background: var(--field);
+}
+.st .hook-result[data-state="delivered"] { --tone: var(--lu-ok); }
+.st .hook-result[data-state="pending"] { --tone: var(--lu-hot); }
+.st .hook-result[data-state="failed"] { --tone: var(--lu-bad); }
+.st .hook-result:is([data-state="expired"], [data-state="cancelled"]) { --tone: var(--text-3); }
+.st .hook-result summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  list-style: none;
+  padding: 12px 14px;
+  gap: 10px;
+  min-height: 48px;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.hook-result summary::-webkit-details-marker { display: none; }
+.st .hook-result summary:hover { background: var(--glow); }
+.st .hook-result summary > svg:first-child,
+.st .hook-brief strong { color: var(--tone); }
+.st .hook-result[open] .hook-chevron { transform: rotate(90deg); }
+.hook-brief, .hook-tries, .hook-trace {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.hook-brief time,
+.hook-inspect dd { font-variant-numeric: tabular-nums; }
+.hook-brief code {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--quiet);
+}
+.hook-tries { font-size: 12px; gap: 7px; }
+.hook-tries span { display: flex; gap: 3px; }
+.hook-tries i { width: 9px; height: 5px; background: var(--line-2); border-radius: 2px; }
+.hook-tries i[data-used="true"] { background: var(--tone); }
+.hook-inspect {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--fade);
+}
+.hook-inspect dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 0 0 12px;
+}
+.hook-inspect dd {
+  color: var(--text);
+  margin: 3px 0 0;
+}
+.hook-inspect dt, .hook-inspect p, .hook-trace > span { color: var(--text-3); }
+.hook-trace {
+  gap: 5px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fade);
+}
+.hook-trace code {
+  font-size: 12px;
+  user-select: all;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hook-trace button { min-height: 34px; }
+.st .hook-inspect p { margin: 4px 0 0; font-size: 12px; }
+@media (max-width: 1100px) {
+  .st .hook-result summary { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; }
+  .hook-tries { grid-column: 2; }
+  .hook-result .hook-chevron { grid-column: 3; grid-row: 1 / 3; }
+  .st .hook-result summary > svg:first-child { align-self: start; margin-top: 2px; }
+}
+@media (max-width: 720px) {
+  .st .hook-result { margin-left: 0; }
+  .st .hook-result summary { padding: 12px; }
+  .hook-brief time { flex-basis: 100%; }
+  .hook-trace code { font-size: 11px; }
+  .hook-trace button { min-height: 42px; }
+}
+
 .st .st-help.hook-actions {
   border: 0;
   margin-top: 7px;

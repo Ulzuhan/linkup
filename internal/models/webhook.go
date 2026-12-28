@@ -9,16 +9,22 @@ type Webhook struct {
 	IsActive  bool             `json:"is_active"`
 	CreatedAt int64            `json:"created_at"`
 	Compact   bool             `json:"compact"`
+	Pending   int              `json:"pending"`
+	Dropped   int              `json:"dropped,omitempty"`
+	DroppedAt int64            `json:"dropped_at,omitempty"`
 	Delivery  *WebhookDelivery `json:"delivery,omitempty"`
 }
 
-// Ephemeral operational feedback only. Do not retain payloads, visitor
-// information, addresses, credentials or downstream response bodies.
+// Operational metadata only. Never return the queued body or receiver response.
 type WebhookDelivery struct {
-	At       int64  `json:"at"`
-	Event    string `json:"event"`
-	Status   int    `json:"status"`
-	Attempts int    `json:"attempts"`
+	ID        string `json:"id"`
+	State     string `json:"state"`
+	NextAt    int64  `json:"next_at,omitempty"`
+	ExpiresAt int64  `json:"expires_at,omitempty"`
+	At        int64  `json:"at"`
+	Event     string `json:"event"`
+	Status    int    `json:"status"`
+	Attempts  int    `json:"attempts"`
 }
 
 type CreateWebhookRequest struct {

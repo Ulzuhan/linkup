@@ -49,7 +49,10 @@ Out of scope:
   Finding it persisted anywhere is a valid report.
 - **Webhook destinations are validated twice**, when stored and again before
   delivery, on resolved addresses rather than on the hostname. A way past either
-  check is a valid report.
+  check is a valid report. Webhook retries use the same checks and the same
+  signed payload. Report any later delivery of cancelled pending work, exposure
+  of queued content or signing secrets, or access to another user's receipts.
+  A request that already reached its recipient cannot be recalled.
 
 ## Supported versions
 

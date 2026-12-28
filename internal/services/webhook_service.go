@@ -19,16 +19,19 @@ import (
 )
 
 type WebhookService struct {
-	db               *database.DB
-	mu               sync.Mutex
-	last             map[string]models.WebhookDelivery
-	pending          []hookBatch
-	waiting, workers int
-	closing          bool
-	jobs             sync.WaitGroup
-	lifetime         context.Context
-	stop             context.CancelFunc
-	httpClient       *http.Client
+	db         *database.DB
+	key        []byte
+	mu         sync.Mutex
+	started    bool
+	running    bool
+	wake       chan struct{}
+	halt       chan struct{}
+	jobs       sync.WaitGroup
+	lifetime   context.Context
+	stop       context.CancelFunc
+	gate       sync.Mutex
+	inflight   map[string]inflightRequest
+	httpClient *http.Client
 	// validateTarget gates every user-supplied URL. It is a field and not a
 	// direct call so tests can reach an httptest server, which always binds
 	// loopback and is therefore refused by the real validator. Production code
@@ -37,10 +40,16 @@ type WebhookService struct {
 }
 
 func NewWebhookService(db *database.DB) *WebhookService {
+	return NewWebhookServiceWithKey(db, nil)
+}
+
+// Use a stable installation secret separate from the SQLite volume when
+// configured. The standalone constructor binds each body to its hook secret.
+func NewWebhookServiceWithKey(db *database.DB, key []byte) *WebhookService {
 	lifetime, stop := context.WithCancel(context.Background())
 	return &WebhookService{
 		lifetime: lifetime, stop: stop,
-		db: db, last: make(map[string]models.WebhookDelivery),
+		db: db, key: key, wake: make(chan struct{}, 1), halt: make(chan struct{}), inflight: make(map[string]inflightRequest),
 		// The hardened client: bounded and, above all, it does not follow
 		// redirects. See egress.go for why that matters.
 		httpClient:     NewOutboundClient(5 * time.Second),
@@ -113,38 +122,41 @@ func (s *WebhookService) Create(req models.CreateWebhookRequest, username string
 	return wh, nil
 }
 
-// List returns webhooks for a user
+// List projects one actionable delivery per destination. Neither request
+// bodies nor signing keys are loaded by the UI, even for administrators.
 func (s *WebhookService) List(username string, isAdmin bool) ([]models.Webhook, error) {
-	var query string
-	var args []interface{}
-
-	if isAdmin {
-		query = `SELECT id, user_id, url, events, is_active, created_at FROM webhooks ORDER BY created_at DESC`
-	} else {
-		query = `SELECT id, user_id, url, events, is_active, created_at FROM webhooks WHERE user_id = ? ORDER BY created_at DESC`
-		args = append(args, username)
+	query := `SELECT w.id,w.user_id,w.url,w.events,w.is_active,w.created_at,
+ (SELECT count(*) FROM webhook_deliveries d WHERE d.webhook_id=w.id AND d.payload IS NOT NULL),
+ coalesce(l.dropped,0),coalesce(l.dropped_at,0),
+ coalesce(r.id,''),coalesce(r.event,''),coalesce(r.updated_at,0),coalesce(r.status,0),coalesce(r.attempts,0),
+ coalesce(r.state,''),coalesce(r.next_at,0),coalesce(r.expires_at,0)
+ FROM webhooks w
+ LEFT JOIN webhook_limits l ON l.webhook_id=w.id
+ LEFT JOIN webhook_deliveries r ON r.id=coalesce(
+  (SELECT id FROM webhook_deliveries WHERE webhook_id=w.id AND payload IS NOT NULL ORDER BY next_at,rowid LIMIT 1),
+  (SELECT id FROM webhook_deliveries WHERE webhook_id=w.id ORDER BY updated_at DESC,rowid DESC LIMIT 1))`
+	var args []any
+	if !isAdmin {
+		query += " WHERE w.user_id=?"
+		args = []any{username}
 	}
-
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.db.Query(query+" ORDER BY w.created_at DESC,w.rowid DESC", args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
 	var webhooks []models.Webhook
 	for rows.Next() {
 		var w models.Webhook
-		var isActive int
-		if err := rows.Scan(&w.ID, &w.UserID, &w.URL, &w.Events, &isActive, &w.CreatedAt); err != nil {
+		var d models.WebhookDelivery
+		if err := rows.Scan(&w.ID, &w.UserID, &w.URL, &w.Events, &w.IsActive, &w.CreatedAt,
+			&w.Pending, &w.Dropped, &w.DroppedAt, &d.ID, &d.Event, &d.At, &d.Status, &d.Attempts, &d.State, &d.NextAt, &d.ExpiresAt); err != nil {
 			return nil, err
 		}
-		w.IsActive = isActive == 1
 		w.Events, w.Compact = readEvents(w.Events)
-		s.mu.Lock()
-		if delivery, ok := s.last[w.ID]; ok {
-			w.Delivery = &delivery
+		if d.ID != "" {
+			w.Delivery = &d
 		}
-		s.mu.Unlock()
 		webhooks = append(webhooks, w)
 	}
 	return webhooks, rows.Err()
@@ -163,6 +175,8 @@ func (s *WebhookService) Delete(id, username string, isAdmin bool) error {
 		args = append(args, id, username)
 	}
 
+	s.gate.Lock()
+	defer s.gate.Unlock()
 	res, err := s.db.Exec(query, args...)
 	if err != nil {
 		return err
@@ -171,9 +185,7 @@ func (s *WebhookService) Delete(id, username string, isAdmin bool) error {
 	if rowsAffected == 0 {
 		return fmt.Errorf("webhook not found or unauthorized")
 	}
-	s.mu.Lock()
-	delete(s.last, id)
-	s.mu.Unlock()
+	s.cancelLocked(id)
 	return nil
 }
 

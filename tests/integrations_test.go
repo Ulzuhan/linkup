@@ -114,6 +114,7 @@ func TestCompactWebhookRetryOwnershipAndExpiry(t *testing.T) {
 	}
 	hooks := services.NewWebhookService(db)
 	hooks.AllowReservedTargetsForTesting()
+	defer drainHooks(t, hooks)
 	links := services.NewLinkService(db, cache, hooks, "site.example")
 	wh, err := hooks.Create(models.CreateWebhookRequest{URL: server.URL + "/only-owner", Events: []string{"link.created", "link.expired"}, Compact: true}, "owner")
 	if err != nil {
@@ -153,6 +154,10 @@ func TestCompactWebhookRetryOwnershipAndExpiry(t *testing.T) {
 	if event.event != "link.expired" || event.signature != "sha256="+computeTestHMAC([]byte(event.body), rotated.Secret) {
 		t.Fatal("expiry delivery or signature incorrect")
 	}
+	// Arrival at the receiver precedes the sender's durable acknowledgement.
+	waitForWebhook(t, func() bool {
+		return hookCount(t, db, `SELECT count(*) FROM webhook_deliveries WHERE event='link.expired' AND state='delivered'`) == 1
+	})
 	paused := false
 	if _, err := hooks.Update(t.Context(), wh.ID, "owner", models.UpdateWebhookRequest{IsActive: &paused}); err != nil {
 		t.Fatal(err)

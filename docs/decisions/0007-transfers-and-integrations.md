@@ -150,6 +150,9 @@ Read the event and timestamp from the signed body. The delivery identifier
 in `X-LinkUp-Delivery` helps deduplicate retries. Do not use an unsigned
 header as proof of authenticity.
 
+The following delivery and retention policy applied through 0.14.1.
+[ADR 0008](0008-durable-webhooks.md) supersedes it for the durable queue.
+
 Delivery is best effort. Up to six workers handle 20,000 queued or active
 link events. A request times out after five seconds. Network errors and
 HTTP 408, 429 or 5xx get up to two retries with the same body and delivery

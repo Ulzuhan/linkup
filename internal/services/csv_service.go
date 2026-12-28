@@ -412,13 +412,6 @@ func (s *CSVService) commitCSV(ctx context.Context, user string, opts CSVOptions
 		rc.inserted = inserted
 		res.UndoUntil = time.Now().Add(5 * time.Minute).Unix()
 	}
-	if s.linkService.webhooks != nil {
-		batch := make([]*models.Link, 0, len(selected))
-		for _, e := range selected {
-			batch = append(batch, &e.link)
-		}
-		s.linkService.webhooks.DispatchLinks("link.created", batch, user)
-	}
 	return res, nil
 }
 
@@ -447,6 +440,9 @@ func (s *CSVService) insertCSV(ctx context.Context, user string, opts CSVOptions
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err = reserveWriter(ctx, tx); err != nil {
+		return nil, err
+	}
 	idx, err := d.index(ctx, tx, user, opts)
 	if err != nil {
 		return nil, err
@@ -463,7 +459,7 @@ func (s *CSVService) insertCSV(ctx context.Context, user string, opts CSVOptions
 		}
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := l.webhooks.commit(ctx, tx, "link.created", user, links); err != nil {
 		return nil, err
 	}
 	// The cache has no negative entries. Avoid evicting frequently visited
@@ -510,9 +506,6 @@ func (s *CSVService) UndoCSV(ctx context.Context, user, token string) (BulkImpor
 	rc.result = &result
 	rc.inserted = nil
 	s.reserve(rc, len(result.Errors))
-	if s.linkService.webhooks != nil && len(deleted) > 0 {
-		s.linkService.webhooks.DispatchLinks("link.deleted", deleted, user)
-	}
 	return result, nil
 }
 
@@ -524,6 +517,9 @@ func (s *CSVService) removeUnused(ctx context.Context, user string, inserted map
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err = reserveWriter(ctx, tx); err != nil {
+		return nil, err
+	}
 	ids := make([]string, 0, len(inserted))
 	for id := range inserted {
 		ids = append(ids, id)
@@ -565,7 +561,7 @@ func (s *CSVService) removeUnused(ctx context.Context, user string, inserted map
 	if n, err := res.RowsAffected(); err != nil || n != int64(len(ids)) {
 		return nil, ErrCSVChanged
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.linkService.webhooks.commit(ctx, tx, "link.deleted", user, deleted); err != nil {
 		return nil, err
 	}
 	for _, link := range deleted {

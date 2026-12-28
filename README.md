@@ -82,7 +82,8 @@ promise above worthless, so there isn't one.
   duplicate and alias checks, previews and a short undo window.
 - **Personal settings** in English, Spanish, French and German. Manage
   hashed API keys and signed webhook subscriptions, rotate a signing key,
-  review delivery attempts or pause a recipient.
+  check the next retry and copy a delivery ID. Pausing a recipient cancels
+  its pending deliveries. Resuming it enables new events only.
 - **Local PNG and SVG codes** encode the short address. Opening
   [QR-Forge](https://github.com/Ulzuhan/qr-forge) carries that address into a
   static design by default. The handoff includes the short address, language
@@ -138,7 +139,15 @@ Use `/settings?tab=export` to select a folder or your whole library.
 
 Keep files confidential. Deleting an imported link cannot recall a notification
 already sent. [The API and delivery guide](docs/decisions/0007-transfers-and-integrations.md)
-describes retry, compatibility, signing and privacy limits.
+covers payloads and signing. [Webhook retries](docs/decisions/0008-durable-webhooks.md)
+explains how to recognise duplicates and handle unavailable receivers.
+
+LinkUp keeps pending deliveries in SQLite across restarts. Up to three attempts
+use the same signed body and `X-LinkUp-Delivery` ID within 24 hours. After
+checking the signature, record the ID with the action in one transaction on
+the receiver. The first request might have succeeded even if its reply was
+lost. Check **Settings → Webhooks** for the next retry, expiry or skipped
+notifications if the queue fills.
 
 ## Reading your reports
 

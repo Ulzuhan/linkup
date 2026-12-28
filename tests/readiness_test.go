@@ -26,7 +26,7 @@ func readinessDB(t *testing.T) (*database.DB, string) {
 }
 
 func TestReadinessFreshReadOnlyAndFailures(t *testing.T) {
-	for _, failure := range []string{"healthy", "closed", "missing", "partial", "column", "replacement", "corrupt", "unreadable"} {
+	for _, failure := range []string{"healthy", "closed", "missing", "partial", "queue", "guard", "cursor", "column", "replacement", "corrupt", "unreadable"} {
 		t.Run(failure, func(t *testing.T) {
 			db, path := readinessDB(t)
 			if _, err := db.Exec(`INSERT INTO folders VALUES('kept','private-data','blue','owner',1700000000)`); err != nil {
@@ -44,6 +44,12 @@ func TestReadinessFreshReadOnlyAndFailures(t *testing.T) {
 				if _, err := db.Exec(`DROP TABLE webhooks`); err != nil {
 					t.Fatal(err)
 				}
+			case "queue":
+				hookSQL(t, db, `DROP TABLE webhook_deliveries`)
+			case "guard":
+				hookSQL(t, db, `DROP TRIGGER invalidate_webhook_deliveries`)
+			case "cursor":
+				hookSQL(t, db, `DELETE FROM webhook_expiry_window`)
 			case "column":
 				if _, err := db.Exec(`ALTER TABLE webhooks RENAME COLUMN secret TO other`); err != nil {
 					t.Fatal(err)

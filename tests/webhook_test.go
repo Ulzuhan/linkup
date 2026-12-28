@@ -55,6 +55,7 @@ func TestWebhookDispatchAndHMACSignature(t *testing.T) {
 	// on purpose. This test is about the signature and the dispatch, so it opts
 	// out explicitly; TestWebhookRefusesReservedTargets covers the check itself.
 	webhookService.AllowReservedTargetsForTesting()
+	defer drainHooks(t, webhookService)
 	linkService := services.NewLinkService(db, cache, webhookService, "link.kaicorplabs.com")
 
 	// 1. Register Webhook
@@ -113,6 +114,7 @@ func TestClickLimitDispatchesOnlyAtTheBoundary(t *testing.T) {
 	defer receiver.Close()
 	hooks := services.NewWebhookService(db)
 	hooks.AllowReservedTargetsForTesting()
+	defer drainHooks(t, hooks)
 	if _, err := hooks.Create(models.CreateWebhookRequest{
 		URL: receiver.URL, Secret: "only-for-a-local-test-fixture", Events: []string{"link.self_destructed"},
 	}, "owner"); err != nil {

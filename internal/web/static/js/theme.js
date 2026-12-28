@@ -193,7 +193,12 @@
         (/^\/(?:es\/|fr\/|de\/)?$/.test(url.pathname) || ["/entrar", "/registro", "/cuenta"].includes(url.pathname));
     const entry = publicRoot || accountEntry || displayOnly && (labs || host === "trippanel" && url.pathname === "/demo" || localPage);
     const incoming = entry && url.searchParams.get("kc_theme");
-    const forced = host === "linkup" && displayOnly && ["/", "/settings"].includes(url.pathname) && url.searchParams.get("theme");
+    // A direct Webhooks preview may carry its tab alongside display hints.
+    // Keep suite navigation, links with user data and ambiguous queries out.
+    const webhookPreview = url.pathname === "/settings" && !url.hash && !url.username && !url.password &&
+        url.searchParams.get("tab") === "webhooks" &&
+        [...url.searchParams.keys()].every(k => ["tab", "lang", "theme"].includes(k) && url.searchParams.getAll(k).length === 1);
+    const forced = host === "linkup" && (displayOnly || webhookPreview) && ["/", "/settings"].includes(url.pathname) && url.searchParams.get("theme");
     const stored = tabup ? root.dataset.theme : get(key);
     const preference = uiPreference("theme") || localChoice("kc_pilot_theme") || stored;
     let selected = valid(incoming) ? incoming : valid(forced) ? forced :

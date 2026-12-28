@@ -59,6 +59,12 @@ func (db *DB) Ready(parent context.Context) error {
 	if conn.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&version) != nil {
 		return errNotReady
 	}
+	var guard int
+	if conn.QueryRowContext(ctx, `SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='invalidate_webhook_deliveries'
+		AND EXISTS(SELECT 1 FROM webhook_expiry_window WHERE singleton=1)
+		AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND name='idx_webhook_sender')`).Scan(&guard) != nil {
+		return errNotReady
+	}
 	for _, statement := range readinessColumns {
 		// This driver does not cancel PrepareContext itself. Bound lock waits
 		// via busy_timeout and check cancellation around each preparation.
@@ -97,4 +103,7 @@ var readinessColumns = []string{
 	`SELECT id,name,color,created_by,created_at FROM folders WHERE 0`,
 	`SELECT id,user_id,name,key_prefix,key_hash,last_used_at,created_at FROM api_keys WHERE 0`,
 	`SELECT id,user_id,url,secret,events,is_active,created_at FROM webhooks WHERE 0`,
+	`SELECT id,webhook_id,event,event_key,payload,state,attempts,status,created_at,updated_at,next_at,expires_at FROM webhook_deliveries WHERE 0`,
+	`SELECT webhook_id,changed_at,dropped,dropped_at FROM webhook_limits WHERE 0`,
+	`SELECT singleton,through_at FROM webhook_expiry_window WHERE 0`,
 }

@@ -234,9 +234,65 @@ new version starts again. Defer A/B edits during a return. Read
 Restoring a stale database would discard intervening writes and could
 undo revocations.
 
-## Transferring links and webhook delivery after v0.12.0
+## Webhook outbox and image return
 
-This update keeps the v0.12.0 schema and contracts. It requires no new
+This is a manual, additive SQLite migration from 0.14.1. Read
+[ADR 0008](docs/decisions/0008-durable-webhooks.md) before switching.
+There is one writer and no new network service. Keep the current database,
+WAL, public host, stable `LINKUP_SESSION_SECRET` and subscription keys.
+Restoring a database snapshot can replay previously processed messages and
+revive revoked access. Treat restoration as separate disaster recovery.
+
+1. Check the previous digest, a consistent private backup, available space
+   for up to 64 MiB of live encrypted payloads plus indexes, receipts and WAL,
+   and receiver support for idempotent delivery. Test active aliases and
+   writes on isolated data. Use passive checks on any live instance.
+2. Let open imports finish. Preview and undo receipts still live in memory.
+   A 0.14.1 retry has no persistent record to import. Let its outstanding
+   requests finish before switching, then stop the old writer.
+3. Start only the reviewed image on the current volume. Check `/healthz`,
+   foreign keys, the revocation trigger and the expiry cursor. Compare
+   active aliases, owners, subscription modes, sessions, key revocations,
+   lifetime totals, daily counts, pre-measurement clicks and retired variants.
+   Inspect aggregate delivery states without printing endpoints or bodies.
+4. A normal restart with this release requires no cursor change. An
+   interrupted attempt counts against the original budget. Check the
+   receiver's deduplication and the original delivery ID if a reply was lost.
+
+### Returning to 0.14.1
+
+Stop the candidate and start the previous verified image on the same current
+file. Leave the additive tables, indexes and trigger installed. The previous
+image ignores the durable queue. It still delivers new events with its own
+in-memory worker. Pausing or rotating an endpoint there invalidates its
+stored work via the trigger. The deadline continues while the queue is idle.
+
+**Before switching forward again**, stop the previous writer. Its expiry
+watcher cannot record which intervals it covered. If it delivered expirations,
+a later scan can repeat them under new IDs. Reconcile the affected interval
+with the receivers. Only when every relevant subscription confirms a
+continuous interval may an operator advance the cursor to the last verified
+Unix second. With the writer stopped and a verified backup, bind the
+confirmed cutoff to the statement below on the current database.
+
+```sql
+UPDATE webhook_expiry_window
+SET through_at = :confirmed_through
+WHERE singleton = 1
+  AND typeof(:confirmed_through) = 'integer'
+  AND through_at < :confirmed_through
+  AND :confirmed_through <= unixepoch();
+```
+
+Check the resulting cursor and unchanged pending IDs. The stop time alone
+does not prove that the last interval was processed. If coverage cannot
+be confirmed, keep the cursor and reconcile duplicates at the receiver using
+the signed event, link ID and expiry timestamp. Never clear a queue or
+replace the database as a shortcut.
+
+## Historical transfer upgrade from v0.12.0
+
+The original transfer update kept the v0.12.0 schema and contracts. It requires no new
 hostname, DNS, provider or volume. Keep the existing public host and session
 secret. Verify `LINKUP_QRFORGE_URL` points to the intended QR-Forge instance.
 Review [ADR 0007](docs/decisions/0007-transfers-and-integrations.md) and check
@@ -245,10 +301,10 @@ Full subscriptions continue to send the historical link object. An active
 expiry subscription can receive future expirations without a visitor.
 
 Before stopping the writer, let users complete pending transfers and
-allow time for webhook deliveries. Preview tokens, undo receipts, delivery
-feedback and queued retries are in memory. Normal shutdown drains within
-its time budget. A forced exit can drop deliveries. Check for outstanding
-imports in the library before retrying them after a restart.
+allow time for webhook deliveries. Through 0.14.1, preview tokens, undo
+receipts, delivery feedback and queued retries lived in memory. Check for
+outstanding imports in the library before retrying them after a restart.
+The current webhook policy is documented above.
 
 Keep a private verified SQLite backup including committed WAL. Stop the
 current writer before starting its replacement. Check readiness, link

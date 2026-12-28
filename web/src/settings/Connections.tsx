@@ -4,6 +4,11 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  CircleAlert,
+  Hourglass,
   Code2,
   Copy as CopyIcon,
   Eye,
@@ -46,7 +51,19 @@ type Hook = {
   compact: boolean;
   is_active: boolean;
   created_at: number;
-  delivery?: { at: number; status: number; attempts: number; event: string };
+  pending: number;
+  dropped?: number;
+  dropped_at?: number;
+  delivery?: {
+    id: string;
+    state: "pending" | "sending" | "delivered" | "cancelled" | "failed" | "expired";
+    at: number;
+    status: number;
+    attempts: number;
+    event: EventName;
+    next_at?: number;
+    expires_at: number;
+  };
 };
 type Row = APIKey | Hook;
 type Action =
@@ -270,7 +287,8 @@ function HookForm({
         return;
       }
     }
-    save({ events: enabled, compact, ...(!hook ? { url: url.trim() } : {}) });
+    const sameEvents = hook && events.every((e) => enabled.includes(e) === subscribed(hook).includes(e));
+    save({ ...(!sameEvents ? { events: enabled } : {}), compact, ...(!hook ? { url: url.trim() } : {}) });
   }
   return (
     <form
@@ -353,12 +371,97 @@ function HookForm({
         {compact ? <ShieldCheck size={16} /> : <TriangleAlert size={16} />}
         {compact ? t.minimal : t.full}
       </p>
+      {hook && hook.pending > 0 && (
+        <p className="st-note"><Clock3 size={16} />{t.editCancels}</p>
+      )}
       <button className="st-btn primary" disabled={busy || !enabled.length}>
         {busy ? c.busy : hook ? c.save : t.addHook}
       </button>
     </form>
   );
 }
+
+function DeliveryPanel({ hook, lang }: { hook: Hook; lang: Lang }) {
+  const t = words(lang), c = useText();
+  const d = hook.delivery;
+  const [copied, setCopied] = useState<"copied" | "manual">();
+  useEffect(() => {
+    setCopied(undefined);
+  }, [d?.id]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(undefined), 2200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  if (!d) return <div className="st-delivery"><Clock3 size={15} />{t.noDelivery}</div>;
+
+  // A cached UI can briefly meet the previous server on an image return.
+  if (!d.id || !d.state) return (
+    <div className="st-delivery"><Clock3 size={15} />
+      {t.lastDelivery} · {d.status ? "HTTP " + d.status : t.failedDelivery} · {prettyDate(d.at, lang, true)}
+    </div>
+  );
+  const waiting = d.state === "pending";
+  const live = waiting || d.state === "sending";
+  const retry = waiting && d.attempts > 0;
+  const noWindow = retry && d.next_at! >= d.expires_at;
+  const title = {
+    pending: noWindow ? t.noWindow : retry ? t.retrying : t.queued,
+    sending: t.sending,
+    delivered: t.confirmed,
+    failed: d.status ? t.failedDelivery : t.unconfirmed,
+    cancelled: t.cancelled,
+    expired: t.expired,
+  }[d.state];
+  const Icon = {
+    pending: Clock3, sending: CircleDashed, delivered: CircleCheck,
+    failed: CircleAlert, cancelled: CircleSlash, expired: Hourglass,
+  }[d.state];
+  const date = (at: number) =>
+    new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(at * 1000));
+  const at = retry && !noWindow ? d.next_at! : d.at;
+  return (
+    <details className="hook-result" data-state={d.state}>
+      <summary>
+        <Icon size={17} aria-hidden="true" />
+        <span className="hook-brief" role="status">
+          <strong>{title}</strong>
+          {d.status > 0 && <code>HTTP {d.status}</code>}
+          <span>{t[eventLabels[d.event]]}</span>
+          <time dateTime={new Date(at * 1000).toISOString()}>{date(at)}</time>
+        </span>
+        <span className="hook-tries">
+          <span aria-hidden="true">{[1,2,3].map(i => <i key={i} data-used={i <= d.attempts} />)}</span>
+          {t.attempts} {d.attempts}/3
+        </span>
+        <ChevronRight size={16} className="hook-chevron" aria-hidden="true" />
+      </summary>
+      <div className="hook-inspect">
+        <dl>
+          <div><dt>{t.attemptedAt}</dt><dd>{date(d.at)}</dd></div>
+          {retry && !noWindow && <div><dt>{t.retryAt}</dt><dd>{date(d.next_at!)}</dd></div>}
+          {(live || d.state === "expired") && <div><dt>{t.hookDeadline}</dt><dd>{date(d.expires_at)}</dd></div>}
+          {live && <div><dt>{t.pendingCount}</dt><dd>{hook.pending}</dd></div>}
+        </dl>
+        <div className="hook-trace">
+          <span>X-LinkUp-Delivery</span>
+          <code dir="ltr">{d.id}</code>
+          <button type="button" className="st-link" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(d.id);
+              setCopied("copied");
+            } catch { setCopied("manual"); }
+          }}>
+            {copied === "copied" ? <Check size={14} /> : <CopyIcon size={14} />}
+            <span role="status">{copied ? c[copied] : t.copyID}</span>
+          </button>
+        </div>
+        <p>{!d.status && d.attempts > 0 && !live ? t.inFlightHint : t.singleEffect}</p>
+      </div>
+    </details>
+  );
+}
+
 
 function HookRow({
   hook,
@@ -374,10 +477,8 @@ function HookRow({
   toggle: () => void;
 }) {
   const t = words(lang),
-    c = useText(),
-    delivery = hook.delivery;
+    c = useText();
   const [visible, reveal] = useState(false);
-  const ok = delivery && delivery.status >= 200 && delivery.status < 300;
   return (
     <article className="hook-row">
       <div className="st-resource">
@@ -408,21 +509,12 @@ function HookRow({
           </span>
         ))}
       </div>
-      <div className="st-delivery">
-        <Clock3 size={15} />
-        {delivery ? (
-          <div>
-            <span>{t.lastDelivery} · </span>
-            <strong className={ok ? "good" : "bad"}>
-              {delivery.status ? "HTTP " + delivery.status : t.failedDelivery}
-            </strong>
-            {" · "}
-            {prettyDate(delivery.at, lang, true)} · {t.attempts} {delivery.attempts}
-          </div>
-        ) : (
-          t.noDelivery
-        )}
-      </div>
+      <DeliveryPanel hook={hook} lang={lang} />
+      {!!hook.dropped && (
+        <p className="st-delivery bad">
+          <TriangleAlert size={15} /> {t.suppressed} · {hook.dropped} · {prettyDate(hook.dropped_at!, lang, true)}
+        </p>
+      )}
       <details
         className="st-help hook-actions"
         onToggle={(e) => {
@@ -459,6 +551,7 @@ function HookRow({
             {c.delete}
           </button>
         </div>
+        {hook.is_active && hook.pending > 0 && <p className="st-note">{t.pauseCancels}</p>}
         {visible && <code className="revealed-url">{hook.url}</code>}
       </details>
     </article>
@@ -506,6 +599,52 @@ export function Connections({ lang, section }: Props) {
       });
     return () => controller.abort();
   }, [attempt, path, keys]);
+  // One request at a time, scoped to the owner. Never replace a form or
+  // a one-time key while a delivery is being acknowledged.
+  useEffect(() => {
+    if (keys || action || busy || error || loading || !rows) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    let fetching = false;
+    let delay = Infinity;
+    for (const row of rows) {
+      if (!("url" in row) || !row.pending) continue;
+      const next = row.delivery?.next_at ?? 0;
+      // A long Retry-After should not cost a request every two seconds.
+      delay = Math.min(delay, Math.max(2400, next * 1000 - Date.now() + 250), 30000);
+    }
+    async function sync() {
+      if (controller.signal.aborted || document.hidden || fetching) return;
+      fetching = true;
+      try {
+        const data = await api<{ webhooks?: Hook[] }>(
+          "webhooks?scope=mine", "GET", undefined, controller.signal,
+        );
+        if (!controller.signal.aborted) list(data.webhooks ?? []);
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        if (failure(e) === "session") {
+          list(undefined);
+          fail("session");
+          return;
+        }
+        timer = window.setTimeout(sync, 5000);
+      } finally {
+        fetching = false;
+      }
+    }
+    function visibility() {
+      window.clearTimeout(timer);
+      if (!document.hidden) void sync();
+    }
+    if (Number.isFinite(delay) && !document.hidden) timer = window.setTimeout(sync, delay);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [keys, action, busy, error, loading, rows, attempt]);
   useEffect(() => {
     const clear = () => {
       setAction(undefined);

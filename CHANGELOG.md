@@ -7,6 +7,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [0.15.0] - 2026-12-28
 
+### Upgrade notes
+
+- Follow the [supervised upgrade from 0.14.1](DEPLOYMENT.md#webhook-outbox-and-image-return). Let pending requests finish, keep the session secret stable and use one writer on the current SQLite file. An image return keeps the new tables. Reconcile expiry notifications before switching forward again.
+- A receiver can accept a POST and lose the response. Verify the signature over the original body and [deduplicate deliveries](docs/decisions/0008-durable-webhooks.md#receiver-responsibilities) per subscription using `X-LinkUp-Delivery`.
+
 ### Added
 
 - Keep signed webhook attempts across restarts, with a stable delivery ID, a 24-hour deadline and up to three attempts. Settings shows the next attempt, outcome and any queue overflow in all four languages.

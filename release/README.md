@@ -39,8 +39,11 @@ and session key and one application writer at a time. Data restore is always an
 explicit manual recovery, never part of image rollback: the stale-restore
 control shows that it loses new writes and revives deleted sessions and keys.
 Backups contain hashed keys, encrypted access tokens, sessions and webhook
-secrets and require private handling; a consistent backup includes committed
-WAL. Async clicks/webhooks and downtime remain outside the guarantee.
+secrets and require private handling. A consistent backup includes committed
+WAL. The outbox requires a stable key and a supervised cut. Before switching
+forward after an image return, reconcile expirations notified by the previous
+release using the [return procedure](../DEPLOYMENT.md#webhook-outbox-and-image-return).
+External side effects and downtime remain outside the guarantee.
 Historical 0.8.0 is incompatible with typed keys and SQLite readiness and is
 never a return target.
 

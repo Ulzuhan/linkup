@@ -65,7 +65,15 @@ func main() {
 	cache := services.NewLinkCache(10000, 15*time.Minute)
 
 	// 4. Initialize services
-	webhookService := services.NewWebhookService(db)
+	var queueKey []byte
+	// A generated, process-only session key cannot protect persistent deliveries.
+	if os.Getenv("LINKUP_SESSION_SECRET") != "" {
+		queueKey = cfg.SessionSecret
+	}
+	webhookService := services.NewWebhookServiceWithKey(db, queueKey)
+	if err := webhookService.Resume(maintenance); err != nil {
+		log.Fatal("[FATAL] Could not recover the webhook queue.")
+	}
 	expiryDone := make(chan struct{})
 	go func() {
 		defer close(expiryDone)

@@ -1,1 +1,1 @@
-{"deploy": "manual", "reason": "Verify image return with a single SQLite writer and check aliases, click counts and the application menu after activation."}
+{"deploy": "manual", "reason": "Review the additive webhook outbox migration, pause and key revocation on image return, verify one SQLite writer, pending expiry, aliases and lifetime and daily click counts."}

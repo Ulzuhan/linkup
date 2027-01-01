@@ -1,4 +1,4 @@
-"""Check the reviewed library and editor schema transitions."""
+"""Check reviewed schema transitions, including the durable webhook queue."""
 import re
 import runpy
 import sqlite3
@@ -11,6 +11,7 @@ schema = MODULE["schema"]
 OLD = MODULE["PRE_LIBRARY_SOURCE"]
 PRE_EDITOR = MODULE["PRE_EDITOR_SOURCE"]
 PRE_ANALYTICS = MODULE["PRE_ANALYTICS_SOURCE"]
+PRE_OUTBOX = MODULE["PRE_OUTBOX_SOURCE"]
 
 
 class ImageSchema(unittest.TestCase):
@@ -34,11 +35,46 @@ class ImageSchema(unittest.TestCase):
     def database(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
-        for statement in re.findall(r"`(CREATE.*?)`", (ROOT / "internal/database/schema.go").read_text(), re.S):
-            db.execute(statement)
+        for name in ("schema.go", "webhooks.go"):
+            source = (ROOT / "internal/database" / name).read_text()
+            for statement in re.findall(r"`(CREATE.*?)`", source, re.S):
+                db.execute(statement)
         return db
 
+    def omit_outbox(self, db):
+        db.execute("DROP TRIGGER invalidate_webhook_deliveries")
+        for name in ("webhook_expiry_window", "webhook_limits", "webhook_deliveries"):
+            db.execute("DROP TABLE " + name)
+
+    def test_outbox_can_only_be_absent_before_the_verified_upgrade(self):
+        db = self.database()
+        schema(db)
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_OUTBOX)
+        self.omit_outbox(db)
+        schema(db, initial_source=PRE_OUTBOX)
+        for source in (None, PRE_ANALYTICS, "f" * 40):
+            with self.assertRaises(ValueError):
+                schema(db, initial_source=source)
+        db.execute("ALTER TABLE webhooks ADD COLUMN change_me TEXT")
+        with self.assertRaises(ValueError):
+            schema(db, initial_source=PRE_OUTBOX)
+
+    def test_partial_or_changed_outbox_is_never_valid(self):
+        for sql in ("DROP TRIGGER invalidate_webhook_deliveries",
+                    "DROP INDEX idx_webhook_sender",
+                    "ALTER TABLE webhook_deliveries RENAME COLUMN payload TO body",
+                    "DROP TABLE webhook_expiry_window",
+                    "DROP TABLE webhook_limits"):
+            with self.subTest(sql=sql):
+                db = self.database()
+                db.execute(sql)
+                for source in (None, PRE_OUTBOX, "f" * 40):
+                    with self.assertRaises(ValueError):
+                        schema(db, initial_source=source)
+
     def omit_analytics(self, db):
+        self.omit_outbox(db)
         for name in ("link_daily_clicks", "link_splits", "link_measurement"):
             db.execute("DROP TABLE " + name)
 
@@ -82,11 +118,13 @@ class ImageSchema(unittest.TestCase):
             schema(db, initial_source="f" * 40)
 
     def test_neither_side_accepts_a_different_index_or_foreign_table(self):
-        for initial_source in [OLD, PRE_EDITOR, PRE_ANALYTICS, None]:
+        for initial_source in [OLD, PRE_EDITOR, PRE_ANALYTICS, PRE_OUTBOX, None]:
             for extra in ["DROP INDEX idx_links_domain_slug", "CREATE TABLE extra(id TEXT)"]:
                 with self.subTest(initial_source=initial_source, extra=extra):
                     db = self.database()
-                    if initial_source is not None:
+                    if initial_source == PRE_OUTBOX:
+                        self.omit_outbox(db)
+                    elif initial_source is not None:
                         self.omit_analytics(db)
                     if initial_source in (OLD, PRE_EDITOR):
                         db.execute("DROP TABLE link_variant_history")

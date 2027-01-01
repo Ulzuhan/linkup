@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -61,7 +62,13 @@ func init() {
 
 // resolveHost is swappable so tests can exercise the rebinding case without
 // depending on real DNS.
-var resolveHost = net.LookupIP
+var resolveHost = func(host string) ([]net.IP, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	return net.DefaultResolver.LookupIP(ctx, "ip", host)
+}
+
+var errTemporaryResolution = errors.New("temporary DNS failure")
 
 // IsBlockedIP reports whether an address belongs to a range we refuse to call.
 func IsBlockedIP(ip net.IP) bool {
@@ -119,6 +126,10 @@ func ValidateOutboundURL(raw string) (*url.URL, error) {
 
 	addrs, err := resolveHost(host)
 	if err != nil {
+		var dns *net.DNSError
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &dns) && (dns.IsTimeout || dns.IsTemporary)) {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidOutboundURL, errTemporaryResolution)
+		}
 		return nil, fmt.Errorf("%w: cannot resolve %q", ErrInvalidOutboundURL, host)
 	}
 	if len(addrs) == 0 {

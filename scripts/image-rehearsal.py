@@ -46,6 +46,9 @@ def integrity(db):
 
 # Earlier layouts are allowed only for the exact verified predecessor
 # and copies taken before migration. All later checks use the full DDL.
+PRE_OUTBOX_SOURCE = "3045f7d1fbe8429974c1e035e91aaca94d8d3fba"  # v0.14.1
+PRE_OUTBOX_SCHEMA = "a25d656ea55925adda6988f32341f9cfd61690343f6e5b14d9662333d90c8f04"
+OUTBOX_SCHEMA = "e6b21b4febfcb6d5cba5912083daa1948fcb98770c48fd689905529aeeb29195"
 PRE_ANALYTICS_SOURCE = "af6a325e4ff5564f3292c3f7a42b4c4c0c1d9de6"
 PRE_ANALYTICS_SCHEMA = "cfbfee318645409b581d7adb752e9856a4284f0d47230adf4f9f30e2f784a9d0"
 ANALYTICS_ADDITIONS = {
@@ -63,11 +66,16 @@ def schema(db, *, initial_source=None):
         return sorted((kind, name, " ".join(sql.split())) for kind, name, sql in
                       conn.execute("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL"))
     expected = sqlite3.connect(":memory:")
-    for sql in re.findall(r"`(CREATE.*?)`", (ROOT / "internal/database/schema.go").read_text(), re.S):
-        expected.execute(sql)
+    older = initial_source in (PRE_ANALYTICS_SOURCE, PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE)
+    pre_outbox = initial_source == PRE_OUTBOX_SOURCE or older
+    sources = ["schema.go"] if pre_outbox else ["schema.go", "webhooks.go"]
+    for source in sources:
+        for sql in re.findall(r"`(CREATE.*?)`", (ROOT / "internal/database" / source).read_text(), re.S):
+            expected.execute(sql)
     actual_schema, expected_schema = normalized(db), normalized(expected)
     expected.close()
-    if initial_source in (PRE_ANALYTICS_SOURCE, PRE_EDITOR_SOURCE, PRE_LIBRARY_SOURCE):
+    pinned = PRE_OUTBOX_SCHEMA if pre_outbox else OUTBOX_SCHEMA
+    if older:
         expected_schema = [row for row in expected_schema if row[:2] not in ANALYTICS_ADDITIONS]
         pinned = PRE_ANALYTICS_SCHEMA
         if initial_source != PRE_ANALYTICS_SOURCE:
@@ -76,11 +84,11 @@ def schema(db, *, initial_source=None):
         if initial_source == PRE_LIBRARY_SOURCE:
             expected_schema = [row for row in expected_schema if row[:2] != ("table", "link_favorites")]
             pinned = PRE_LIBRARY_SCHEMA
-        # Including indexes. The exception is for the initial image and its
-        # own backup only. The candidate and the return require the full DDL.
-        encoded = json.dumps(expected_schema, separators=(",", ":")).encode()
-        if hashlib.sha256(encoded).hexdigest() != pinned:
-            raise ValueError("unreviewed schema difference from previous release")
+    # Include indexes and triggers. Only the exact initial image and its
+    # own backup can omit the outbox. Returning an image keeps the current DB.
+    encoded = json.dumps(expected_schema, separators=(",", ":")).encode()
+    if hashlib.sha256(encoded).hexdigest() != pinned:
+        raise ValueError("unreviewed schema difference from previous release")
     if actual_schema != expected_schema:
         raise ValueError("foreign, partial or changed schema: manual migration review")
 

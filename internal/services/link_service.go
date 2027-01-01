@@ -201,17 +201,12 @@ func (s *LinkService) Create(req models.CreateLinkRequest, createdBy string) (*m
 	if err = insertLinks(tx, []*models.Link{link}); err != nil {
 		return nil, nil, err
 	}
-	if err = tx.Commit(); err != nil {
+	if err = s.webhooks.commit(context.Background(), tx, "link.created", link.CreatedBy, []*models.Link{link}); err != nil {
 		return nil, nil, err
 	}
 
 	// Store in cache
 	s.cache.Set(link.Domain, link.Slug, link)
-
-	// Dispatch webhook
-	if s.webhooks != nil {
-		s.webhooks.Dispatch("link.created", link, link.CreatedBy)
-	}
 
 	return link, strippedParams, nil
 }
@@ -312,16 +307,18 @@ func (s *LinkService) Open(ctx context.Context, domain, slug string, verified *m
 	if err := countDay(ctx, tx, link.ID, now, assigned, link.ClickCount+1); err != nil {
 		return nil, "", err
 	}
-	if err := tx.Commit(); err != nil {
+	link.ClickCount++
+	link.LastClickedAt = &now
+	if link.MaxClicks != nil && *link.MaxClicks > 0 && link.ClickCount == *link.MaxClicks {
+		err = s.webhooks.commit(ctx, tx, "link.self_destructed", link.CreatedBy, []*models.Link{link})
+	} else {
+		err = tx.Commit()
+	}
+	if err != nil {
 		s.cache.Delete(link.Domain, slug)
 		return nil, "", err
 	}
-	link.ClickCount++
-	link.LastClickedAt = &now
 	s.cache.Set(link.Domain, slug, link)
-	if link.MaxClicks != nil && *link.MaxClicks > 0 && link.ClickCount == *link.MaxClicks && s.webhooks != nil {
-		s.webhooks.Dispatch("link.self_destructed", link, link.CreatedBy)
-	}
 	return link, target, nil
 }
 
@@ -575,16 +572,22 @@ func (s *LinkService) Delete(id, username string, isAdmin bool) error {
 		return fmt.Errorf("unauthorized to delete this link")
 	}
 
-	query := `DELETE FROM links WHERE id = ?`
-	if _, err := s.db.Exec(query, id); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`DELETE FROM links WHERE id=? AND created_by=?`, id, link.CreatedBy)
+	if err != nil {
 		return fmt.Errorf("failed to delete link: %w", err)
 	}
-
-	s.cache.Delete(link.Domain, link.Slug)
-
-	if s.webhooks != nil {
-		s.webhooks.Dispatch("link.deleted", link, link.CreatedBy)
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return ErrLinkNotFound
 	}
+	if err = s.webhooks.commit(context.Background(), tx, "link.deleted", link.CreatedBy, []*models.Link{link}); err != nil {
+		return err
+	}
+	s.cache.Delete(link.Domain, link.Slug)
 	return nil
 }
 

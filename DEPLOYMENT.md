@@ -354,7 +354,19 @@ See [the contract and limits](release/README.md).
 
 ## Weekly automatic release
 
-On Mondays at 14:17 UTC, `release-auto.yml` looks at what reached `main` since
+The schedule targets Monday at 14:17 UTC. The first scheduled attempt
+reports the approximate delay in the job summary. Check the event creation
+time separately from the runner start time before retrying.
+
+Only `release` can open a pull request. With a valid `manual` policy and a
+reason in `release/deploy.json`, an image change reports `manual` and the
+review instructions. A `skip` explains why there is nothing to release
+automatically. Neither outcome requests a write token. An explicit dry run
+still checks read access. Invalid policies and failed safety checks remain
+errors. The tag check verifies the policy at the release commit and at the
+checked-out tip of `main`.
+
+`release-auto.yml` looks at what reached `main` since
 the last tag. There is a release when all of this holds:
 
 - every commit is an update that Renovate merged by itself after the required
